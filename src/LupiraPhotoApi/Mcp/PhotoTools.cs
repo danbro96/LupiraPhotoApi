@@ -10,11 +10,12 @@ using ModelContextProtocol.Server;
 namespace LupiraPhotoApi.Mcp;
 
 /// <summary>
-/// The agent's MCP surface over the caller's own library: reads plus hand-set location and time corrections and the
-/// GPS sweep, via the SAME Core services as the REST handlers. Thumbnail URLs in results are presigned and time-limited.
+/// The agent's MCP surface over the caller's own library: reads plus hand-set location and time corrections, the
+/// GPS sweep and history re-geotagging, via the SAME Core services as the REST handlers. Thumbnail URLs in results are presigned and time-limited.
 /// </summary>
 [McpServerToolType]
-public sealed class PhotoTools(CurrentUser user, PhotoQueryService query, PhotoStatsService stats, PhotoCurationService curation, GpsSweepService gpsSweep)
+public sealed class PhotoTools(
+    CurrentUser user, PhotoQueryService query, PhotoStatsService stats, PhotoCurationService curation, GpsSweepService gpsSweep, HistoryGeotagService historyGeotags)
 {
     [McpServerTool(Name = "list_photos")]
     [Description("List the caller's photo/video assets in a time window (newest first), optionally filtered to a bbox or kind. Items carry presigned thumbnail URLs.")]
@@ -159,6 +160,19 @@ public sealed class PhotoTools(CurrentUser user, PhotoQueryService query, PhotoS
         var request = new GpsSweepRequest { From = from, To = to, Apply = apply, RejectCoordinates = rejectCoordinates };
         var result = await gpsSweep.SweepAsync(pid, request, ct);
         return result.Require();
+    }
+
+    [McpServerTool(Name = "reprocess_history_geotags")]
+    [Description("Re-derive the location of photos placed from location history (no GPS of their own), e.g. after location data was repaired. Dry run by default (lists them with their current place); apply re-queues them. A photo whose time no longer has location evidence ends with no location.")]
+    public async Task<ReprocessHistoryGeotagsResponse> ReprocessHistoryGeotags(
+        [Description("Window start on capture time, ISO-8601.")] DateTimeOffset? from = null,
+        [Description("Window end, ISO-8601.")] DateTimeOffset? to = null,
+        [Description("Re-queue; default is a dry run.")] bool apply = false,
+        CancellationToken ct = default)
+    {
+        var pid = (await user.GetAsync(ct)).Id;
+        var request = new ReprocessHistoryGeotagsRequest { From = from, To = to, Apply = apply };
+        return (await historyGeotags.ReprocessAsync(pid, request, ct)).Require();
     }
 
     [McpServerTool(Name = "restore_photo_gps")]

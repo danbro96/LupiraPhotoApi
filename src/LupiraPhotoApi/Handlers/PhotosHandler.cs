@@ -17,6 +17,7 @@ public sealed class PhotosHandler(
     PhotoTrashService trashService,
     PhotoCurationService curationService,
     GpsSweepService gpsSweepService,
+    HistoryGeotagService historyGeotagService,
     PhotoAlbumService albumService)
 {
     public async Task<Results<Ok<DeclaredPhotoResponse>, ProblemHttpResult, UnauthorizedHttpResult>> DeclareAsync(
@@ -182,6 +183,13 @@ public sealed class PhotosHandler(
     {
         var u = await user.GetAsync(ct);
         return OpResultMap.OkProblem(await gpsSweepService.SweepAsync(u.Id, request, ct));
+    }
+
+    public async Task<Results<Ok<ReprocessHistoryGeotagsResponse>, ProblemHttpResult, UnauthorizedHttpResult>> ReprocessHistoryGeotagsAsync(
+        ReprocessHistoryGeotagsRequest request, CancellationToken ct)
+    {
+        var u = await user.GetAsync(ct);
+        return OpResultMap.OkProblem(await historyGeotagService.ReprocessAsync(u.Id, request, ct));
     }
 
     public async Task<Results<Ok<PhotoAssetDto>, NotFound, ProblemHttpResult, UnauthorizedHttpResult>> RestoreGpsAsync(

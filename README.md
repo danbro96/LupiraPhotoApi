@@ -43,6 +43,9 @@ owner-scoped. Bytes live in an S3-compatible object store (Garage); Postgres hol
   every spike plus the repeats listed in `rejectCoordinates`, re-queues them and returns their ids. Processing
   skips a rejected fix on every run, so the photo falls back to location history, else no location; the asset
   carries `gpsRejection` (coordinate and reason). `DELETE /photos/{id}/gps-rejection` undoes it.
+- **History re-geotag** — `POST /photos/history-geotags/reprocess` lists Ready photos placed from location
+  history (optionally in a capture-time window); `apply` re-queues them so they follow repaired location data.
+  A photo whose time no longer has location evidence ends with no location.
 - **Query** — keyset-paged list (time window, bbox, kind, status, located, place, source album, trash)
   with presigned thumbnail URLs, id lookup, a GeoJSON map layer clustered server-side (a point per photo
   when the viewport is sparse or at street level, else per-cell counts on a Web Mercator grid three levels
@@ -60,7 +63,7 @@ owner-scoped. Bytes live in an S3-compatible object store (Garage); Postgres hol
 | Surface | Base path | Auth | Notes |
 |---|---|---|---|
 | REST (owner) | `/photos`, `/me` | OIDC JWT (`ApiPolicy`) | Declare/complete, list/lookup/map/density/stats/albums/places, get/update, set/clear location, relocate, set/clear capture time, retime, GPS sweep/restore, trash/restore/empty-trash, delete, reprocess. |
-| MCP (agent) | `/mcp` | OIDC JWT (`ApiPolicy`) | Streamable HTTP. Reads: `list_photos`, `search_photos`, `photo_stats`; location corrections: `relocate_photos`, `clear_photo_location`; time corrections: `retime_photos`, `clear_photo_time`; GPS sweep: `sweep_photo_gps` (dry run unless `apply`), `restore_photo_gps`. |
+| MCP (agent) | `/mcp` | OIDC JWT (`ApiPolicy`) | Streamable HTTP. Reads: `list_photos`, `search_photos`, `photo_stats`; location corrections: `relocate_photos`, `clear_photo_location`; time corrections: `retime_photos`, `clear_photo_time`; GPS sweep: `sweep_photo_gps` (dry run unless `apply`), `restore_photo_gps`; history re-geotag: `reprocess_history_geotags` (dry run unless `apply`). |
 | Health | `/livez`, `/readyz` | none | Liveness / readiness (Postgres + object store reachable). |
 | OpenAPI | `/openapi/v1.json` | none | Generated at build time into `openapi/`. |
 | API reference | `/scalar/v1` | none | Scalar interactive UI. |

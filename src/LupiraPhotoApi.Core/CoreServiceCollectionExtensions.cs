@@ -38,6 +38,7 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<PhotoStatsService>();
         services.AddScoped<PhotoCurationService>();
         services.AddScoped<GpsSweepService>();
+        services.AddScoped<HistoryGeotagService>();
         services.AddScoped<PhotoAlbumService>();
         services.AddScoped<PhotoMaintenanceService>();
         services.AddScoped<LupiraPhotoApi.Core.Application.Import.PhotoImporter>();

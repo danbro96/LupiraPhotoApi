@@ -1525,6 +1525,62 @@
         ]
       }
     },
+    "/photos/history-geotags/reprocess": {
+      "post": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Re-derive the location of photos placed from location history (e.g. after location data was repaired). Lists them; apply re-queues them.",
+        "operationId": "ReprocessHistoryGeotags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReprocessHistoryGeotagsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReprocessHistoryGeotagsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/photos/{id}/gps-rejection": {
       "delete": {
         "tags": [
@@ -2058,6 +2114,30 @@
           }
         },
         "description": "Counts over everything scanned; List&lt;GpsSpikeDto&gt; GpsSweepResponse.Spikes and List&lt;GpsRepeatDto&gt; GpsSweepResponse.Repeats are capped samples."
+      },
+      "HistoryGeotagItemDto": {
+        "required": [
+          "id",
+          "takenAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "takenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "placeLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A photo placed from location history, with the place it holds before reprocessing."
       },
       "LookupPhotosRequest": {
         "required": [
@@ -2925,6 +3005,49 @@
               "string"
             ],
             "description": "The label the moved assets now show; null on a dry run."
+          }
+        }
+      },
+      "ReprocessHistoryGeotagsRequest": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "to": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "Re-queue the matches; without it the request only lists them."
+          }
+        },
+        "description": "Selects Ready photos placed from location history, optionally within a capture-time window."
+      },
+      "ReprocessHistoryGeotagsResponse": {
+        "required": [
+          "count",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryGeotagItemDto"
+            }
           }
         }
       },

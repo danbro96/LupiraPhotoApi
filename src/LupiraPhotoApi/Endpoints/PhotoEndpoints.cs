@@ -98,6 +98,10 @@ public static class PhotoEndpoints
             .WithName("SweepPhotoGps")
             .WithSummary("Report impossible GPS fixes per camera: speed spikes and coordinates repeated across days. apply rejects the spikes and the listed coordinates, and re-queues them.")
             .Produces<GpsSweepResponse>(StatusCodes.Status200OK);
+        g.MapPost("/history-geotags/reprocess", (ReprocessHistoryGeotagsRequest body, PhotosHandler h, CancellationToken ct) => h.ReprocessHistoryGeotagsAsync(body, ct))
+            .WithName("ReprocessHistoryGeotags")
+            .WithSummary("Re-derive the location of photos placed from location history (e.g. after location data was repaired). Lists them; apply re-queues them.")
+            .Produces<ReprocessHistoryGeotagsResponse>(StatusCodes.Status200OK);
         g.MapDelete("/{id:guid}/gps-rejection", (Guid id, PhotosHandler h, CancellationToken ct) => h.RestoreGpsAsync(id, ct))
             .WithName("RestorePhotoGps")
             .WithSummary("Drop a GPS rejection and re-queue the asset so its fix is used again (idempotent).")
