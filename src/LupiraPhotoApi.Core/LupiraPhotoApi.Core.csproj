@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Flow the `///` summaries into the OpenAPI document (host AND Core — the DTOs live in Core). -->
@@ -17,12 +17,12 @@
     <!-- The bounded context: Domain (identity, photo assets, key scheme, lifecycle), Application (services +
          OpResult), Dtos, and the vendor-neutral IObjectStore seam. Bytes live in the object store; Marten holds
          only asset documents on the `photo` schema. No ASP.NET dependency — that lives in the host. -->
-    <PackageReference Include="Lupira.Identity.Marten" Version="0.1.0" />
-    <PackageReference Include="Lupira.Postgres.Health" Version="0.1.0" />
-    <PackageReference Include="Lupira.Primitives" Version="1.0.0" />
-    <PackageReference Include="Lupira.Results" Version="1.0.0" />
-    <PackageReference Include="Marten" Version="9.40.0" />
-    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.12" />
+    <PackageReference Include="Lupira.Identity.Marten" Version="0.2.0" />
+    <PackageReference Include="Lupira.Postgres.Health" Version="0.2.0" />
+    <PackageReference Include="Lupira.Primitives" Version="2.0.0" />
+    <PackageReference Include="Lupira.Results" Version="2.0.0" />
+    <PackageReference Include="Marten" Version="9.64.0" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="11.0.0" />
   </ItemGroup>
 
 </Project>

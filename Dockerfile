@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 # Copy both project files before restore (the host references Core) so layer caching works.
 COPY nuget.config Directory.Build.props ./
@@ -9,7 +9,7 @@ RUN --mount=type=secret,id=packages_token,env=PACKAGES_TOKEN dotnet restore src/
 COPY . .
 RUN dotnet publish src/LupiraPhotoApi/LupiraPhotoApi.csproj -c Release -o /app --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 # curl: compose healthcheck. ffmpeg: video poster frames + HEIC/AVIF stills the managed decoder can't read.
 RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg && rm -rf /var/lib/apt/lists/*

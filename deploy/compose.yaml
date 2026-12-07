@@ -1,5 +1,5 @@
 # Sample Compose definition for lupira-photo-api.
-# Single .NET 10 service: photo/video asset orchestration (presigned S3 uploads/reads, thumbnailing,
+# Single .NET 11 service: photo/video asset orchestration (presigned S3 uploads/reads, thumbnailing,
 # geotagging) over its OWN Postgres database and an S3-compatible object store (Garage).
 #
 # NOTE: the default hostnames, network names, image, and port below are the author's own and are SAMPLES.

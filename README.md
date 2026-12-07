@@ -84,7 +84,7 @@ document, and any duplicates pointing at it, the same purge as `DELETE /photos/{
 
 ## Stack
 
-.NET 10 minimal API · Marten (plain documents, `photo` schema) · AWSSDK.S3 against Garage
+.NET 11 minimal API · Marten (plain documents, `photo` schema) · AWSSDK.S3 against Garage
 (path-style, dual internal/public client for presigning) · Magick.NET + ffmpeg · MCP over Streamable HTTP.
 
 ## Tests
