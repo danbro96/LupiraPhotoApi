@@ -14,6 +14,12 @@ public static class GeoMath
         return 2 * EarthRadiusM * Math.Asin(Math.Min(1, Math.Sqrt(a)));
     }
 
+    /// <summary>Cameras without a fix write 0,0 (or garbage) rather than omit the tag.</summary>
+    public static bool IsUsableFix(double latitude, double longitude) =>
+        double.IsFinite(latitude) && double.IsFinite(longitude)
+        && Math.Abs(latitude) <= 90 && Math.Abs(longitude) <= 180
+        && !(Math.Abs(latitude) < 1e-6 && Math.Abs(longitude) < 1e-6);
+
     /// <summary>A folder's own place: the median of its GPS'd photos, trusted only when at least
     /// <paramref name="minPoints"/> of them — and 80% overall — sit within <paramref name="radiusM"/> of it.</summary>
     public static (double Latitude, double Longitude)? AgreedCentroid(

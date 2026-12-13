@@ -24,6 +24,17 @@ public class ImportGeometryTests
         Assert.Null(GeoMath.AgreedCentroid([(59.35, 18.00), (59.35, 18.00), (57.70, 11.97), (56.83, 13.94)]));
     }
 
+    [Theory]
+    [InlineData(59.3827, 18.0253, true)]
+    [InlineData(-33.87, 151.21, true)]
+    [InlineData(0, 0, false)]
+    [InlineData(0.0000001, -0.0000001, false)]
+    [InlineData(91, 10, false)]
+    [InlineData(10, 181, false)]
+    [InlineData(double.NaN, 10, false)]
+    public void IsUsableFix_RejectsNullIslandAndOutOfRange(double lat, double lon, bool expected) =>
+        Assert.Equal(expected, GeoMath.IsUsableFix(lat, lon));
+
     [Fact]
     public void Distance_IsHaversine() =>
         Assert.InRange(GeoMath.DistanceMeters(59.3293, 18.0686, 57.7089, 11.9746), 395_000, 400_000);

@@ -49,7 +49,7 @@ public sealed partial class MediaMetadataReader(ILogger<MediaMetadataReader> log
 
         if (Coordinate(exif.GetValue(ExifTag.GPSLatitude)?.Value, Text(exif.GetValue(ExifTag.GPSLatitudeRef)?.Value)) is { } lat
             && Coordinate(exif.GetValue(ExifTag.GPSLongitude)?.Value, Text(exif.GetValue(ExifTag.GPSLongitudeRef)?.Value)) is { } lon
-            && !(Math.Abs(lat) < 1e-6 && Math.Abs(lon) < 1e-6))
+            && GeoMath.IsUsableFix(lat, lon))
             (metadata.Latitude, metadata.Longitude) = (lat, lon);
 
         var camera = new CameraInfo
@@ -94,9 +94,11 @@ public sealed partial class MediaMetadataReader(ILogger<MediaMetadataReader> log
                 metadata.TakenAtUtc = created;
             else if ((tag.Name.Equals("location", StringComparison.OrdinalIgnoreCase)
                       || tag.Name.EndsWith("location.ISO6709", StringComparison.OrdinalIgnoreCase))
-                     && Iso6709().Match(value) is { Success: true } m)
-                (metadata.Latitude, metadata.Longitude) =
-                    (double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
+                     && Iso6709().Match(value) is { Success: true } m
+                     && double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) is var videoLat
+                     && double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) is var videoLon
+                     && GeoMath.IsUsableFix(videoLat, videoLon))
+                (metadata.Latitude, metadata.Longitude) = (videoLat, videoLon);
         }
 
         return metadata;
