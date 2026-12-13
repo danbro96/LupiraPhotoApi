@@ -17,7 +17,7 @@ namespace LupiraPhotoApi.Mcp;
 public sealed class PhotoTools(
     CurrentUser user, PhotoQueryService query, PhotoStatsService stats, PhotoCurationService curation, GpsSweepService gpsSweep, HistoryGeotagService historyGeotags)
 {
-    [McpServerTool(Name = "list_photos")]
+    [McpServerTool(Name = "list_photos", UseStructuredContent = true)]
     [Description("List the caller's photo/video assets in a time window (newest first), optionally filtered to a bbox, kind or location certainty. Items carry presigned thumbnail URLs.")]
     public async Task<PhotoListResponse> ListPhotos(
         [Description("Window start, ISO-8601.")] DateTimeOffset? from = null,
@@ -41,7 +41,7 @@ public sealed class PhotoTools(
         return result.Require();
     }
 
-    [McpServerTool(Name = "search_photos")]
+    [McpServerTool(Name = "search_photos", UseStructuredContent = true)]
     [Description("Search the caller's assets by place label substring within a time window.")]
     public async Task<List<PhotoListItemDto>> SearchPhotos(
         [Description("Case-insensitive substring matched against the geotag place label.")] string place,
@@ -56,7 +56,7 @@ public sealed class PhotoTools(
         return result.Require().Items;
     }
 
-    [McpServerTool(Name = "photo_stats")]
+    [McpServerTool(Name = "photo_stats", UseStructuredContent = true)]
     [Description("Library stats for the caller: totals, byte size, and counts by kind/status/geotag-source/location-certainty/month.")]
     public async Task<PhotoStats> Stats(CancellationToken ct = default)
     {
@@ -64,7 +64,7 @@ public sealed class PhotoTools(
         return await stats.GetAsync(pid, ct);
     }
 
-    [McpServerTool(Name = "relocate_photos")]
+    [McpServerTool(Name = "relocate_photos", UseStructuredContent = true)]
     [Description("Hand-set one location on every asset the selector matches — e.g. fix a camera's stale GPS fix. Select by ids, or by from+to narrowed by cameraModel and/or the current coordinate (atLatitude+atLongitude, ~1 m). The location outranks the file's GPS and survives reprocessing; clear_photo_location undoes it. Preview with dryRun=true first.")]
     public async Task<RelocatePhotosResponse> RelocatePhotos(
         [Description("New latitude.")] double latitude,
@@ -99,7 +99,7 @@ public sealed class PhotoTools(
         return result.Require();
     }
 
-    [McpServerTool(Name = "clear_photo_location")]
+    [McpServerTool(Name = "clear_photo_location", UseStructuredContent = true)]
     [Description("Drop an asset's hand-set location and re-queue it so its geotag is re-derived from the file, hint, history and nearby photos.")]
     public async Task<PhotoAssetDto> ClearPhotoLocation(
         [Description("Asset id.")] Guid id,
@@ -110,7 +110,7 @@ public sealed class PhotoTools(
         return result.Require();
     }
 
-    [McpServerTool(Name = "retime_photos")]
+    [McpServerTool(Name = "retime_photos", UseStructuredContent = true)]
     [Description("Hand-set the capture time of every asset the selector matches — e.g. a camera whose clock ran in the wrong zone. Give exactly one of shiftBy or setTo. Select by ids, or by from+to narrowed by cameraModel and/or deviceId. The time outranks the file's and survives import re-runs; a photo placed from location history or nearby photos is re-queued to follow the new time. clear_photo_time undoes it per asset. Preview with dryRun=true first: it lists before/after.")]
     public async Task<RetimePhotosResponse> RetimePhotos(
         [Description("Signed shift added to each current time, as [-][d.]hh:mm:ss (e.g. -01:00:00).")] TimeSpan? shiftBy = null,
@@ -139,7 +139,7 @@ public sealed class PhotoTools(
         return result.Require();
     }
 
-    [McpServerTool(Name = "clear_photo_time")]
+    [McpServerTool(Name = "clear_photo_time", UseStructuredContent = true)]
     [Description("Drop an asset's hand-set capture time and restore the one derived from its file.")]
     public async Task<PhotoAssetDto> ClearPhotoTime(
         [Description("Asset id.")] Guid id,
@@ -150,7 +150,7 @@ public sealed class PhotoTools(
         return result.Require();
     }
 
-    [McpServerTool(Name = "sweep_photo_gps")]
+    [McpServerTool(Name = "sweep_photo_gps", UseStructuredContent = true)]
     [Description("Find impossible GPS fixes per camera among photos with exact times: spikes (>1000 km/h to and from both neighbours, which sit close to each other) and coordinates repeated on several days. Reports counts and capped samples. apply=true rejects every spike plus the repeats named in rejectCoordinates, re-queues them and returns their ids (rejectedIds); a rejected photo falls back to location history, then nearby photos, else no location. Run after fixing clocks with retime_photos; restore_photo_gps undoes.")]
     public async Task<GpsSweepResponse> SweepPhotoGps(
         [Description("Window start, ISO-8601.")] DateTimeOffset? from = null,
@@ -165,7 +165,7 @@ public sealed class PhotoTools(
         return result.Require();
     }
 
-    [McpServerTool(Name = "reprocess_history_geotags")]
+    [McpServerTool(Name = "reprocess_history_geotags", UseStructuredContent = true)]
     [Description("Re-derive the location of photos placed from location history or nearby photos (no GPS of their own), e.g. after location data was repaired. Dry run by default (lists them with their current place); apply re-derives them. A photo whose time no longer has location evidence ends with no location.")]
     public async Task<ReprocessHistoryGeotagsResponse> ReprocessHistoryGeotags(
         [Description("Window start on capture time, ISO-8601.")] DateTimeOffset? from = null,
@@ -178,7 +178,7 @@ public sealed class PhotoTools(
         return (await historyGeotags.ReprocessAsync(pid, request, ct)).Require();
     }
 
-    [McpServerTool(Name = "restore_photo_gps")]
+    [McpServerTool(Name = "restore_photo_gps", UseStructuredContent = true)]
     [Description("Drop the GPS rejection on these assets and re-queue them so their own fix is used again. Returns the ids that held a rejection.")]
     public async Task<List<Guid>> RestorePhotoGps(
         [Description("Asset ids (max 2000).")] List<Guid> ids,
