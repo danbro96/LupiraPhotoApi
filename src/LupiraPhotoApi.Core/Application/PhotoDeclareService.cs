@@ -122,10 +122,10 @@ public sealed class PhotoDeclareService(IDocumentSession session, IObjectStore s
     private static void ApplyDevice(PhotoAsset asset, DeclarePhotoRequest req)
     {
         asset.TakenAtSource = TakenAtSource.Device;
-        if (req is { Latitude: not null, Longitude: not null })
+        if (req is { Latitude: { } lat, Longitude: { } lon } && GeoMath.IsUsableFix(lat, lon))
         {
-            asset.PlaceHint = new PlaceHint { Source = PlaceHintSource.Device, Latitude = req.Latitude, Longitude = req.Longitude };
-            (asset.Latitude, asset.Longitude) = (req.Latitude, req.Longitude);
+            asset.PlaceHint = new PlaceHint { Source = PlaceHintSource.Device, Latitude = lat, Longitude = lon };
+            (asset.Latitude, asset.Longitude) = (lat, lon);
         }
 
         if (req.CapturedByContactId is { } contactId)

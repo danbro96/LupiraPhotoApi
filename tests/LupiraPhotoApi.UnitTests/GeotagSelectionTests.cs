@@ -10,10 +10,11 @@ public class GeotagSelectionTests
 {
     private static readonly DateTimeOffset TakenAt = new(2026, 8, 20, 10, 0, 0, TimeSpan.Zero);
 
-    private static PhotoAsset Asset(double? lat = null, double? lon = null) => new()
+    private static PhotoAsset Asset(double? lat = null, double? lon = null, string deviceId = "device-1") => new()
     {
         Id = Guid.NewGuid(),
         PrincipalId = Guid.NewGuid(),
+        DeviceId = deviceId,
         Kind = AssetKind.Photo,
         Status = AssetStatus.Processing,
         TakenAt = TakenAt,
@@ -283,6 +284,20 @@ public class GeotagSelectionTests
         Assert.Equal(GeotagSource.ExifGps, asset.GeotagSource);
         Assert.Equal(59.33, asset.Latitude);
         Assert.Equal(18.07, asset.Longitude);
+    }
+
+    [Theory]
+    [InlineData(59.33, 18.07, "import:takeout")]
+    [InlineData(0.0, 0.0, "import:family")]
+    [InlineData(0.0, 0.0, "device-1")]
+    public async Task AStoredFix_ThatIsNoLegacyPhoneFix_IsNotReadBackAsAHint(double lat, double lon, string deviceId)
+    {
+        var asset = Asset(lat, lon, deviceId);
+        asset.GeotagSource = GeotagSource.ExifGps;
+        await Service(reverseLabel: "Stockholm", historyHit: Fix(59.30, 18.10)).ProcessAsync(asset, "sub-1", CancellationToken.None);
+
+        Assert.Equal(GeotagSource.LocationHistory, asset.GeotagSource);
+        Assert.Equal(59.30, asset.Latitude);
     }
 
     [Fact]

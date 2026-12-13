@@ -15,9 +15,10 @@ public sealed class PlaceHint
     public string? Label { get; set; }
 
     /// <summary>Phone assets declared before <see cref="PhotoAsset.PlaceHint"/> existed carry their MediaStore
-    /// coordinates only in Latitude/Longitude.</summary>
+    /// coordinates only in Latitude/Longitude. Imports arrived with PlaceHint, so theirs is never a hint.</summary>
     public static PlaceHint? LegacyDevice(PhotoAsset asset) =>
-        asset is { Latitude: not null, Longitude: not null, GeotagSource: GeotagSource.None or GeotagSource.ExifGps }
-            ? new PlaceHint { Source = PlaceHintSource.Device, Latitude = asset.Latitude, Longitude = asset.Longitude }
+        asset is { Latitude: { } lat, Longitude: { } lon, GeotagSource: GeotagSource.None or GeotagSource.ExifGps }
+        && DeviceIds.IsPhone(asset.DeviceId) && GeoMath.IsUsableFix(lat, lon)
+            ? new PlaceHint { Source = PlaceHintSource.Device, Latitude = lat, Longitude = lon }
             : null;
 }

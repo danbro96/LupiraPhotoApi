@@ -99,4 +99,16 @@ public class DeclareContractTests(PhotoApiTestFactory factory) : IntegrationTest
         var again = await CompleteAsync(api, id);
         Assert.NotEqual(AssetStatus.Declared, again.Status);
     }
+
+    [Fact]
+    public async Task NullIslandDeviceCoordinates_AreNoLocation()
+    {
+        var api = Factory.ApiClient("anna@example.com");
+        var bytes = TinyJpeg();
+        var id = await UploadFlowAsync(api, PhotoDeclare(bytes, lat: 0, lon: 0), bytes);
+
+        var ready = await WaitForStatusAsync(api, id, AssetStatus.Ready);
+        Assert.Equal(GeotagSource.None, ready.GeotagSource);
+        Assert.Null(ready.Latitude);
+    }
 }

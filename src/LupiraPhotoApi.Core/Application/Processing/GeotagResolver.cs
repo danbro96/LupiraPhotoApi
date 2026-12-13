@@ -36,7 +36,7 @@ public sealed class GeotagResolver(
         {
             AssetGeotag.Set(asset, file.Latitude, file.Longitude, GeotagSource.ExifGps);
         }
-        else if (hint is { Latitude: { } hintLat, Longitude: { } hintLon }
+        else if (hint is { Latitude: { } hintLat, Longitude: { } hintLon } && GeoMath.IsUsableFix(hintLat, hintLon)
                  && (hint.Source == PlaceHintSource.Folder || !GpsSweepService.IsRejected(asset, hintLat, hintLon)))
         {
             AssetGeotag.Set(asset, hintLat, hintLon, hint.Source == PlaceHintSource.Folder ? GeotagSource.Folder : GeotagSource.ExifGps);
