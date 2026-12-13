@@ -29,14 +29,14 @@ public sealed class GeotagResolver(
             return;
         }
 
-        var hint = asset.PlaceHint ?? PlaceHint.LegacyDevice(asset);
+        var hint = asset.PlaceHint;
         string? label = null;
 
         if (fileFix is { } file && !GpsSweepService.IsRejected(asset, file.Latitude, file.Longitude))
         {
             AssetGeotag.Set(asset, file.Latitude, file.Longitude, GeotagSource.ExifGps);
         }
-        else if (hint is { Latitude: { } hintLat, Longitude: { } hintLon } && GeoMath.IsUsableFix(hintLat, hintLon)
+        else if (hint is { Latitude: { } hintLat, Longitude: { } hintLon }
                  && (hint.Source == PlaceHintSource.Folder || !GpsSweepService.IsRejected(asset, hintLat, hintLon)))
         {
             AssetGeotag.Set(asset, hintLat, hintLon, hint.Source == PlaceHintSource.Folder ? GeotagSource.Folder : GeotagSource.ExifGps);

@@ -54,8 +54,6 @@ public sealed class GpsSweepService(IDocumentSession session, PhotoPresigner pre
             var assets = await session.Query<PhotoAsset>().Where(a => ids.Contains(a.Id)).ToListAsync(ct);
             foreach (var asset in assets)
             {
-                // A legacy phone fix lives only in Latitude/Longitude, which reprocessing clears; keep it for a restore.
-                asset.PlaceHint ??= PlaceHint.LegacyDevice(asset);
                 asset.GpsRejection = new GpsRejection
                 {
                     Latitude = asset.Latitude!.Value,

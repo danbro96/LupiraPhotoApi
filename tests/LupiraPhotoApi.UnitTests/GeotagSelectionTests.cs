@@ -10,11 +10,12 @@ public class GeotagSelectionTests
 {
     private static readonly DateTimeOffset TakenAt = new(2026, 8, 20, 10, 0, 0, TimeSpan.Zero);
 
-    private static PhotoAsset Asset(double? lat = null, double? lon = null, string deviceId = "device-1") => new()
+    private static PhotoAsset Asset(double? lat = null, double? lon = null) => new()
     {
         Id = Guid.NewGuid(),
         PrincipalId = Guid.NewGuid(),
-        DeviceId = deviceId,
+        DeviceId = "device-1",
+        PlaceHint = lat is null ? null : new PlaceHint { Source = PlaceHintSource.Device, Latitude = lat, Longitude = lon },
         Kind = AssetKind.Photo,
         Status = AssetStatus.Processing,
         TakenAt = TakenAt,
@@ -273,7 +274,7 @@ public class GeotagSelectionTests
     }
 
     [Fact]
-    public async Task ClearedOverride_OnALegacyPhoneAsset_FallsBackToItsOwnFix()
+    public async Task ClearedOverride_FallsBackToTheDeviceHint()
     {
         var asset = Asset(59.33, 18.07);
         asset.GeotagSource = GeotagSource.ExifGps;
@@ -287,13 +288,12 @@ public class GeotagSelectionTests
     }
 
     [Theory]
-    [InlineData(59.33, 18.07, "import:takeout")]
-    [InlineData(0.0, 0.0, "import:family")]
-    [InlineData(0.0, 0.0, "device-1")]
-    public async Task AStoredFix_ThatIsNoLegacyPhoneFix_IsNotReadBackAsAHint(double lat, double lon, string deviceId)
+    [InlineData(59.33, 18.07)]
+    [InlineData(0.0, 0.0)]
+    public async Task AStoredGeotag_IsNeverReadBackAsAHint(double lat, double lon)
     {
-        var asset = Asset(lat, lon, deviceId);
-        asset.GeotagSource = GeotagSource.ExifGps;
+        var asset = Asset();
+        (asset.Latitude, asset.Longitude, asset.GeotagSource) = (lat, lon, GeotagSource.ExifGps);
         await Service(reverseLabel: "Stockholm", historyHit: Fix(59.30, 18.10)).ProcessAsync(asset, "sub-1", CancellationToken.None);
 
         Assert.Equal(GeotagSource.LocationHistory, asset.GeotagSource);

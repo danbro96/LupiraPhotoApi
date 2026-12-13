@@ -13,12 +13,4 @@ public sealed class PlaceHint
 
     /// <summary>A curated name (folder or address); wins over reverse geocoding.</summary>
     public string? Label { get; set; }
-
-    /// <summary>Phone assets declared before <see cref="PhotoAsset.PlaceHint"/> existed carry their MediaStore
-    /// coordinates only in Latitude/Longitude. Imports arrived with PlaceHint, so theirs is never a hint.</summary>
-    public static PlaceHint? LegacyDevice(PhotoAsset asset) =>
-        asset is { Latitude: { } lat, Longitude: { } lon, GeotagSource: GeotagSource.None or GeotagSource.ExifGps }
-        && DeviceIds.IsPhone(asset.DeviceId) && GeoMath.IsUsableFix(lat, lon)
-            ? new PlaceHint { Source = PlaceHintSource.Device, Latitude = lat, Longitude = lon }
-            : null;
 }

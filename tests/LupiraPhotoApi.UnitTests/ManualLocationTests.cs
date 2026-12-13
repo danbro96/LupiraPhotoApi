@@ -43,18 +43,6 @@ public class ManualLocationTests
     }
 
     [Fact]
-    public void Set_PinsALegacyPhoneFix_AsTheHint()
-    {
-        var asset = Asset();
-        (asset.Latitude, asset.Longitude, asset.GeotagSource) = (59.33, 18.07, GeotagSource.ExifGps);
-
-        ManualLocation.Set(asset, 59.02, 16.47, null, "Mormor", "Mormor", Now);
-
-        Assert.Equal(PlaceHintSource.Device, asset.PlaceHint!.Source);
-        Assert.Equal((59.33, 18.07), (asset.PlaceHint.Latitude!.Value, asset.PlaceHint.Longitude!.Value));
-    }
-
-    [Fact]
     public void Set_KeepsAnExistingHint()
     {
         var asset = Asset();

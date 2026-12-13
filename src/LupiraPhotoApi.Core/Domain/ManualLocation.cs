@@ -9,9 +9,6 @@ public static class ManualLocation
     public static void Set(
         PhotoAsset asset, double latitude, double longitude, double? uncertaintyM, string? label, string? placeLabel, DateTimeOffset now)
     {
-        // A legacy phone asset holds its MediaStore fix only in Latitude/Longitude; pin it as the hint
-        // before overwriting, or clearing the override would lose it.
-        asset.PlaceHint ??= PlaceHint.LegacyDevice(asset);
         var manual = new LocationOverride { Latitude = latitude, Longitude = longitude, Label = label, UncertaintyM = uncertaintyM, SetAt = now };
         asset.LocationOverride = manual;
         AssetGeotag.Set(asset, latitude, longitude, GeotagSource.Manual, Evidence(manual));
