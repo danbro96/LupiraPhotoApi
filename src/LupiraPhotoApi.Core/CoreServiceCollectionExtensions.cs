@@ -44,6 +44,9 @@ public static class CoreServiceCollectionExtensions
         services.AddScoped<LupiraPhotoApi.Core.Application.Import.PhotoImporter>();
         services.AddScoped<PhotoPresigner>();
         services.AddScoped<PhotoProcessingService>();
+        services.AddScoped<INearbyPhotoLocator, NearbyPhotoLocator>();
+        services.AddScoped<GeotagResolver>();
+        services.AddScoped<GeotagRefreshService>();
         return services;
     }
 }

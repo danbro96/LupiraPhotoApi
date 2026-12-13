@@ -1,6 +1,5 @@
 using System.Net.Http.Json;
 using Lupira.Testing.Postgres;
-using LupiraPhotoApi.Core.Application.Processing;
 using LupiraPhotoApi.Core.Domain;
 using LupiraPhotoApi.Core.Dtos.Photos;
 using Xunit;
@@ -17,30 +16,33 @@ public class HistoryGeotagTests(PhotoApiTestFactory factory) : IntegrationTest(f
         return (await response.Content.ReadFromJsonAsync<ReprocessHistoryGeotagsResponse>(Json))!;
     }
 
-    [Fact]
-    public async Task DryRun_ListsHistoryPlacedPhotos_ApplyRederivesThem()
+    [Theory]
+    [InlineData(3, GeotagSource.None)]
+    [InlineData(1, GeotagSource.NearbyPhotos)]
+    public async Task DryRun_ListsHistoryPlacedPhotos_ApplyRederivesThem(int gpsHoursLater, GeotagSource rederivedSource)
     {
-        Factory.History.Hit = new LocationHistoryHit { Latitude = 59.38, Longitude = 18.02, Label = "Home" };
+        Factory.History.HitAt = ts => HistoryFix(59.38, 18.02, ts);
+        Factory.Geo.Label = "Bergshamra";
         var api = Factory.ApiClient("anna@example.com");
         var noGps = TinyJpeg(0);
         var placed = await UploadFlowAsync(api, PhotoDeclare(noGps, mediaStoreId: "media-0", lat: null, lon: null), noGps);
         await WaitForStatusAsync(api, placed, AssetStatus.Ready);
         var withGps = TinyJpeg(1);
         var gpsDeclare = PhotoDeclare(withGps, mediaStoreId: "media-1");
-        gpsDeclare.TakenAt = gpsDeclare.TakenAt.AddHours(1);
+        gpsDeclare.TakenAt = gpsDeclare.TakenAt.AddHours(gpsHoursLater);
         var gps = await UploadFlowAsync(api, gpsDeclare, withGps);
         await WaitForStatusAsync(api, gps, AssetStatus.Ready);
-        Factory.History.Hit = null;
+        Factory.History.HitAt = null;
 
         var dryRun = await ReprocessAsync(api, new ReprocessHistoryGeotagsRequest());
         var listed = Assert.Single(dryRun.Items);
-        Assert.Equal((placed, "Home"), (listed.Id, listed.PlaceLabel));
+        Assert.Equal((placed, "Bergshamra"), (listed.Id, listed.PlaceLabel));
         Assert.Equal(GeotagSource.LocationHistory, (await WaitForStatusAsync(api, placed, AssetStatus.Ready)).GeotagSource);
 
         Assert.Equal(1, (await ReprocessAsync(api, new ReprocessHistoryGeotagsRequest { Apply = true })).Count);
         var rederived = await WaitForStatusAsync(api, placed, AssetStatus.Ready);
-        Assert.Equal(GeotagSource.None, rederived.GeotagSource);
-        Assert.Null(rederived.Latitude);
+        Assert.Equal(rederivedSource, rederived.GeotagSource);
+        Assert.Equal(rederivedSource == GeotagSource.None ? null : 59.33, rederived.Latitude);
         Assert.Equal(GeotagSource.ExifGps, (await WaitForStatusAsync(api, gps, AssetStatus.Ready)).GeotagSource);
     }
 

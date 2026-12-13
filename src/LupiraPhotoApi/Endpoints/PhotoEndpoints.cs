@@ -33,10 +33,10 @@ public static class PhotoEndpoints
             .WithName("RestorePhoto")
             .WithSummary("Take an asset back out of the trash (idempotent).")
             .Produces<PhotoAssetDto>(StatusCodes.Status200OK);
-        g.MapGet("/", (DateTimeOffset? from, DateTimeOffset? to, string? bbox, AssetKind? kind, AssetStatus? status, bool? located, string? place, string? sourceAlbum, bool? trashed, PhotoSort? sort, int? limit, string? cursor, PhotosHandler h, CancellationToken ct) =>
-                h.ListAsync(from, to, bbox, kind, status, located, place, sourceAlbum, trashed, sort, limit, cursor, ct))
+        g.MapGet("/", (DateTimeOffset? from, DateTimeOffset? to, string? bbox, AssetKind? kind, AssetStatus? status, bool? located, LocationCertainty? certainty, string? place, string? sourceAlbum, bool? trashed, PhotoSort? sort, int? limit, string? cursor, PhotosHandler h, CancellationToken ct) =>
+                h.ListAsync(from, to, bbox, kind, status, located, certainty, place, sourceAlbum, trashed, sort, limit, cursor, ct))
             .WithName("ListPhotos")
-            .WithSummary("List assets (keyset-paged, newest taken first by default) with presigned thumbnail URLs. trashed=true lists only the trash.")
+            .WithSummary("List assets (keyset-paged, newest taken first by default) with presigned thumbnail URLs. certainty=Approximate lists positions to review; trashed=true lists only the trash.")
             .Produces<PhotoListResponse>(StatusCodes.Status200OK);
         g.MapPost("/lookup", (LookupPhotosRequest body, PhotosHandler h, CancellationToken ct) => h.LookupAsync(body, ct))
             .WithName("LookupPhotos")
@@ -44,7 +44,7 @@ public static class PhotoEndpoints
             .Produces<PhotoListResponse>(StatusCodes.Status200OK);
         g.MapGet("/stats", (PhotosHandler h, CancellationToken ct) => h.StatsAsync(ct))
             .WithName("GetPhotoStats")
-            .WithSummary("Library totals and counts by kind, status, geotag source and month.")
+            .WithSummary("Library totals and counts by kind, status, geotag source, location certainty and month.")
             .Produces<PhotoStats>(StatusCodes.Status200OK);
         g.MapGet("/albums", (PhotosHandler h, CancellationToken ct) => h.AlbumsAsync(ct))
             .WithName("ListPhotoAlbums")
@@ -60,7 +60,7 @@ public static class PhotoEndpoints
             .Produces<PhotoMapResponse>(StatusCodes.Status200OK);
         g.MapGet("/density", (DateTimeOffset? from, DateTimeOffset? to, PhotosHandler h, CancellationToken ct) => h.DensityAsync(from, to, ct))
             .WithName("GetPhotoDensity")
-            .WithSummary("Measured-location Ready photos per ~100 m cell with their distinct UTC days, most days first.")
+            .WithSummary("Ready photos with an exact or likely position per ~100 m cell with their distinct UTC days, most days first.")
             .Produces<List<PhotoDensityCellDto>>(StatusCodes.Status200OK);
         g.MapGet("/{id:guid}", (Guid id, PhotosHandler h, CancellationToken ct) => h.GetAsync(id, ct))
             .WithName("GetPhoto")
@@ -100,7 +100,7 @@ public static class PhotoEndpoints
             .Produces<GpsSweepResponse>(StatusCodes.Status200OK);
         g.MapPost("/history-geotags/reprocess", (ReprocessHistoryGeotagsRequest body, PhotosHandler h, CancellationToken ct) => h.ReprocessHistoryGeotagsAsync(body, ct))
             .WithName("ReprocessHistoryGeotags")
-            .WithSummary("Re-derive the location of photos placed from location history (e.g. after location data was repaired). Lists them; apply re-queues them.")
+            .WithSummary("Re-derive the location of photos placed from location history or nearby photos (e.g. after location data was repaired). Lists them; apply re-derives them.")
             .Produces<ReprocessHistoryGeotagsResponse>(StatusCodes.Status200OK);
         g.MapDelete("/{id:guid}/gps-rejection", (Guid id, PhotosHandler h, CancellationToken ct) => h.RestoreGpsAsync(id, ct))
             .WithName("RestorePhotoGps")

@@ -11,5 +11,8 @@ public sealed class LocationOverride
     /// <summary>A curated name; null means reverse-geocode the coordinates.</summary>
     public string? Label { get; set; }
 
+    /// <summary>How far off the spot may be; null for an exact one.</summary>
+    public double? UncertaintyM { get; set; }
+
     public required DateTimeOffset SetAt { get; set; }
 }

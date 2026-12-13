@@ -15,7 +15,7 @@ public sealed class PhotoStatsService(IQuerySession session)
         // Family-scale library: pull the thin projection and aggregate in memory.
         var all = await session.Query<PhotoAsset>()
             .Where(a => a.PrincipalId == principalId)
-            .Select(a => new { a.Kind, a.Status, a.GeotagSource, a.SizeBytes, a.TakenAt, a.Camera, a.TrashedAt })
+            .Select(a => new { a.Kind, a.Status, a.GeotagSource, a.LocationCertainty, a.SizeBytes, a.TakenAt, a.Camera, a.TrashedAt })
             .ToListAsync(ct);
         var assets = all.Where(a => a.TrashedAt is null).ToList();
 
@@ -27,6 +27,7 @@ public sealed class PhotoStatsService(IQuerySession session)
             ByKind = assets.CountBy(a => a.Kind.ToString()).ToDictionary(),
             ByStatus = assets.CountBy(a => a.Status.ToString()).ToDictionary(),
             ByGeotagSource = assets.CountBy(a => a.GeotagSource.ToString()).ToDictionary(),
+            ByLocationCertainty = assets.Select(a => a.LocationCertainty).OfType<LocationCertainty>().CountBy(c => c.ToString()).ToDictionary(),
             ByMonth = assets.CountBy(a => a.TakenAt.UtcDateTime.ToString("yyyy-MM")).OrderBy(kv => kv.Key).ToDictionary(),
             ByCamera = assets.Select(a => DtoMapping.CameraName(a.Camera)).OfType<string>().CountBy(n => n).OrderByDescending(kv => kv.Value).ToDictionary(),
         };
@@ -51,8 +52,8 @@ public sealed class PhotoStatsService(IQuerySession session)
             .Select(kv => new PhotoPlaceCount { Label = kv.Key, Count = kv.Value })
             .ToList();
 
-    /// <summary>Measured locations only: a Folder geotag is the import folder's assumed place and a Manual one is
-    /// hand-placed, neither where a receiver fixed the photo.</summary>
+    /// <summary>Exact and likely positions only: an approximate one (an import folder's assumed place, distant evidence)
+    /// would put a photo in a cell it was never taken in.</summary>
     public async Task<OpResult<List<PhotoDensityCellDto>>> DensityAsync(
         Guid principalId, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct)
     {
@@ -61,7 +62,8 @@ public sealed class PhotoStatsService(IQuerySession session)
 
         var query = session.Query<PhotoAsset>()
             .Where(a => a.PrincipalId == principalId && a.Status == AssetStatus.Ready && a.TrashedAt == null
-                     && a.Latitude != null && a.Longitude != null && a.GeotagSource != GeotagSource.Folder && a.GeotagSource != GeotagSource.Manual);
+                     && a.Latitude != null && a.Longitude != null
+                     && (a.LocationCertainty == LocationCertainty.Exact || a.LocationCertainty == LocationCertainty.Likely));
         if (from?.ToUniversalTime() is { } f) query = query.Where(a => a.TakenAt >= f);
         if (to?.ToUniversalTime() is { } t) query = query.Where(a => a.TakenAt <= t);
 

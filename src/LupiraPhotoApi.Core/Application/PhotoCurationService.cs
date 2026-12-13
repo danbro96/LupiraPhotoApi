@@ -8,7 +8,8 @@ namespace LupiraPhotoApi.Core.Application;
 
 /// <summary>Hand-set metadata: photographer, location and capture time. Manual outranks every derived source, so
 /// neither an import re-run nor a reprocess undoes it.</summary>
-public sealed class PhotoCurationService(IDocumentSession session, PhotoPresigner presigner, IReverseGeocoder reverseGeocoder)
+public sealed class PhotoCurationService(
+    IDocumentSession session, PhotoPresigner presigner, IReverseGeocoder reverseGeocoder, GeotagRefreshService refresh)
 {
     public const int RelocateMax = 2000;
 
@@ -30,7 +31,7 @@ public sealed class PhotoCurationService(IDocumentSession session, PhotoPresigne
 
     public async Task<OpResult<PhotoAssetDto>> SetLocationAsync(Guid principalId, Guid assetId, SetPhotoLocationRequest req, CancellationToken ct)
     {
-        if (CoordinateError(req.Latitude, req.Longitude) is { } error) return OpResult<PhotoAssetDto>.Invalid(error);
+        if (CoordinateError(req.Latitude, req.Longitude, req.UncertaintyM) is { } error) return OpResult<PhotoAssetDto>.Invalid(error);
 
         var asset = await session.LoadAsync<PhotoAsset>(assetId, ct);
         if (asset is null || asset.PrincipalId != principalId) return OpResult<PhotoAssetDto>.NotFound();
@@ -39,7 +40,7 @@ public sealed class PhotoCurationService(IDocumentSession session, PhotoPresigne
 
         var label = Clean(req.Label);
         var placeLabel = label ?? await reverseGeocoder.ReverseLabelAsync(req.Latitude, req.Longitude, ct);
-        ManualLocation.Set(asset, req.Latitude, req.Longitude, label, placeLabel, DateTimeOffset.UtcNow);
+        ManualLocation.Set(asset, req.Latitude, req.Longitude, req.UncertaintyM, label, placeLabel, DateTimeOffset.UtcNow);
         session.Store(asset);
         await session.SaveChangesAsync(ct);
         return OpResult<PhotoAssetDto>.Ok(await presigner.ToDtoAsync(asset, includeOriginal: false, ct));
@@ -64,7 +65,7 @@ public sealed class PhotoCurationService(IDocumentSession session, PhotoPresigne
 
     public async Task<OpResult<RelocatePhotosResponse>> RelocateAsync(Guid principalId, RelocatePhotosRequest req, CancellationToken ct)
     {
-        if (CoordinateError(req.Latitude, req.Longitude) is { } error) return OpResult<RelocatePhotosResponse>.Invalid(error);
+        if (CoordinateError(req.Latitude, req.Longitude, req.UncertaintyM) is { } error) return OpResult<RelocatePhotosResponse>.Invalid(error);
         var ids = req.Ids ?? [];
         if (SelectorError(ids, req.From, req.To) is { } selectorError)
             return OpResult<RelocatePhotosResponse>.Invalid(selectorError);
@@ -93,7 +94,7 @@ public sealed class PhotoCurationService(IDocumentSession session, PhotoPresigne
         var now = DateTimeOffset.UtcNow;
         foreach (var asset in assets)
         {
-            ManualLocation.Set(asset, req.Latitude, req.Longitude, label, placeLabel, now);
+            ManualLocation.Set(asset, req.Latitude, req.Longitude, req.UncertaintyM, label, placeLabel, now);
             session.Store(asset);
         }
 
@@ -108,10 +109,12 @@ public sealed class PhotoCurationService(IDocumentSession session, PhotoPresigne
         if (asset.Status == AssetStatus.Duplicate)
             return OpResult<PhotoAssetDto>.Conflict(DuplicateTimeError);
 
+        var before = asset.TakenAt;
         ManualCaptureTime.Set(asset, req.TakenAt, DateTimeOffset.UtcNow);
         RequeueTimeDerived(asset);
         session.Store(asset);
         await session.SaveChangesAsync(ct);
+        await RefreshAroundMovedFixAsync(asset, before, ct);
         return OpResult<PhotoAssetDto>.Ok(await presigner.ToDtoAsync(asset, includeOriginal: false, ct));
     }
 
@@ -121,11 +124,13 @@ public sealed class PhotoCurationService(IDocumentSession session, PhotoPresigne
         var asset = await session.LoadAsync<PhotoAsset>(assetId, ct);
         if (asset is null || asset.PrincipalId != principalId) return OpResult<PhotoAssetDto>.NotFound();
 
+        var before = asset.TakenAt;
         if (ManualCaptureTime.Clear(asset))
         {
             RequeueTimeDerived(asset);
             session.Store(asset);
             await session.SaveChangesAsync(ct);
+            await RefreshAroundMovedFixAsync(asset, before, ct);
         }
 
         return OpResult<PhotoAssetDto>.Ok(await presigner.ToDtoAsync(asset, includeOriginal: false, ct));
@@ -167,6 +172,8 @@ public sealed class PhotoCurationService(IDocumentSession session, PhotoPresigne
             }
 
             await session.SaveChangesAsync(ct);
+            var movedFixes = assets.Zip(items).Where(p => GeotagRefreshService.IsNeighborEvidence(p.First)).SelectMany(p => new[] { p.Second.Before, p.Second.After });
+            await refresh.RefreshAroundAsync(principalId, movedFixes, ct);
         }
 
         return OpResult<RetimePhotosResponse>.Ok(new RetimePhotosResponse { Count = items.Count, Items = items });
@@ -174,7 +181,12 @@ public sealed class PhotoCurationService(IDocumentSession session, PhotoPresigne
 
     private static void RequeueTimeDerived(PhotoAsset asset)
     {
-        if (asset.GeotagSource == GeotagSource.LocationHistory) AssetLifecycle.TryReprocess(asset);
+        if (asset.GeotagSource is GeotagSource.LocationHistory or GeotagSource.NearbyPhotos) AssetLifecycle.TryReprocess(asset);
+    }
+
+    private async Task RefreshAroundMovedFixAsync(PhotoAsset asset, DateTimeOffset before, CancellationToken ct)
+    {
+        if (GeotagRefreshService.IsNeighborEvidence(asset)) await refresh.RefreshAroundAsync(asset.PrincipalId, [before, asset.TakenAt], ct);
     }
 
     private static string? SelectorError(List<Guid> ids, DateTimeOffset? from, DateTimeOffset? to)
@@ -195,10 +207,11 @@ public sealed class PhotoCurationService(IDocumentSession session, PhotoPresigne
         return query;
     }
 
-    private static string? CoordinateError(double latitude, double longitude) =>
-        latitude is >= -90 and <= 90 && longitude is >= -180 and <= 180
-            ? null
-            : "latitude must be within ±90 and longitude within ±180.";
+    private static string? CoordinateError(double latitude, double longitude, double? uncertaintyM)
+    {
+        if (latitude is < -90 or > 90 || longitude is < -180 or > 180) return "latitude must be within ±90 and longitude within ±180.";
+        return uncertaintyM is not (null or > 0) ? "uncertaintyM must be positive." : null;
+    }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

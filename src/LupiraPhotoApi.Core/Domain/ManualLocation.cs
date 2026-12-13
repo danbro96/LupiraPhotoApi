@@ -6,15 +6,20 @@ public static class ManualLocation
 {
     /// <summary><paramref name="label"/> is the curated name to keep (null = reverse-geocode on every run);
     /// <paramref name="placeLabel"/> is what shows now — the label, else the reverse-geocoded name.</summary>
-    public static void Set(PhotoAsset asset, double latitude, double longitude, string? label, string? placeLabel, DateTimeOffset now)
+    public static void Set(
+        PhotoAsset asset, double latitude, double longitude, double? uncertaintyM, string? label, string? placeLabel, DateTimeOffset now)
     {
         // A legacy phone asset holds its MediaStore fix only in Latitude/Longitude; pin it as the hint
         // before overwriting, or clearing the override would lose it.
         asset.PlaceHint ??= PlaceHint.LegacyDevice(asset);
-        asset.LocationOverride = new LocationOverride { Latitude = latitude, Longitude = longitude, Label = label, SetAt = now };
-        (asset.Latitude, asset.Longitude, asset.GeotagSource) = (latitude, longitude, GeotagSource.Manual);
+        var manual = new LocationOverride { Latitude = latitude, Longitude = longitude, Label = label, UncertaintyM = uncertaintyM, SetAt = now };
+        asset.LocationOverride = manual;
+        AssetGeotag.Set(asset, latitude, longitude, GeotagSource.Manual, Evidence(manual));
         asset.PlaceLabel = placeLabel;
     }
+
+    public static LocationEvidence? Evidence(LocationOverride manual) =>
+        manual.UncertaintyM is { } uncertainty ? new LocationEvidence { UncertaintyM = uncertainty, OffsetS = null } : null;
 
     public static bool Clear(PhotoAsset asset)
     {

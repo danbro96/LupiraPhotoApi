@@ -23,9 +23,8 @@ public static class MetadataDonation
             canonical.PlaceHint = hint;
             if (canonical.Latitude is null && hint is { Latitude: not null, Longitude: not null })
             {
-                canonical.Latitude = hint.Latitude;
-                canonical.Longitude = hint.Longitude;
-                canonical.GeotagSource = hint.Source == PlaceHintSource.Folder ? GeotagSource.Folder : GeotagSource.ExifGps;
+                var source = hint.Source == PlaceHintSource.Folder ? GeotagSource.Folder : GeotagSource.ExifGps;
+                AssetGeotag.Set(canonical, hint.Latitude, hint.Longitude, source);
             }
 
             if (hint.Label is not null) canonical.PlaceLabel = hint.Label;

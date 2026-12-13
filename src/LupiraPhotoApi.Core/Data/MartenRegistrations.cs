@@ -34,7 +34,11 @@ public static class MartenRegistrations
             // Albums review groups by it, and the gallery filters on it.
             .Duplicate(x => x.SourceAlbum!)
             // Every read excludes the trash, and the retention purge sweeps it across principals.
-            .Duplicate(x => x.TrashedAt!);
+            .Duplicate(x => x.TrashedAt!)
+            // Nearby-photo estimates and geotag refreshes pick phone photos by source; density and the gallery filter on certainty.
+            .Duplicate(x => x.GeotagSource)
+            .Duplicate(x => x.DeviceId)
+            .Duplicate(x => x.LocationCertainty!);
 
         return opts;
     }

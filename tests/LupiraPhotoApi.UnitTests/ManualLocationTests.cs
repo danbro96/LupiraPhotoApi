@@ -21,13 +21,25 @@ public class ManualLocationTests
     public void Set_AppliesAtOnce()
     {
         var asset = Asset();
-        ManualLocation.Set(asset, 59.02, 16.47, null, "Sköldinge", Now);
+        ManualLocation.Set(asset, 59.02, 16.47, null, null, "Sköldinge", Now);
 
         Assert.Equal(GeotagSource.Manual, asset.GeotagSource);
         Assert.Equal((59.02, 16.47), (asset.Latitude!.Value, asset.Longitude!.Value));
         Assert.Equal("Sköldinge", asset.PlaceLabel);
         Assert.Null(asset.LocationOverride!.Label);
         Assert.Equal(Now, asset.LocationOverride.SetAt);
+        Assert.Equal(LocationCertainty.Exact, asset.LocationCertainty);
+    }
+
+    [Fact]
+    public void Set_WithAnUncertainty_IsApproximate()
+    {
+        var asset = Asset();
+        ManualLocation.Set(asset, 59.43, 24.75, 5000, "Tallinn", "Tallinn", Now);
+
+        Assert.Equal(5000, asset.LocationOverride!.UncertaintyM);
+        Assert.Equal(5000, asset.LocationEvidence!.UncertaintyM);
+        Assert.Equal(LocationCertainty.Approximate, asset.LocationCertainty);
     }
 
     [Fact]
@@ -36,7 +48,7 @@ public class ManualLocationTests
         var asset = Asset();
         (asset.Latitude, asset.Longitude, asset.GeotagSource) = (59.33, 18.07, GeotagSource.ExifGps);
 
-        ManualLocation.Set(asset, 59.02, 16.47, "Mormor", "Mormor", Now);
+        ManualLocation.Set(asset, 59.02, 16.47, null, "Mormor", "Mormor", Now);
 
         Assert.Equal(PlaceHintSource.Device, asset.PlaceHint!.Source);
         Assert.Equal((59.33, 18.07), (asset.PlaceHint.Latitude!.Value, asset.PlaceHint.Longitude!.Value));
@@ -49,7 +61,7 @@ public class ManualLocationTests
         var hint = new PlaceHint { Source = PlaceHintSource.Folder, Latitude = 56.83, Longitude = 13.94, Label = "Skolgatan 18" };
         asset.PlaceHint = hint;
 
-        ManualLocation.Set(asset, 59.02, 16.47, null, null, Now);
+        ManualLocation.Set(asset, 59.02, 16.47, null, null, null, Now);
 
         Assert.Same(hint, asset.PlaceHint);
     }
@@ -60,7 +72,7 @@ public class ManualLocationTests
         var asset = Asset();
         Assert.False(ManualLocation.Clear(asset));
 
-        ManualLocation.Set(asset, 59.02, 16.47, null, null, Now);
+        ManualLocation.Set(asset, 59.02, 16.47, null, null, null, Now);
         Assert.True(ManualLocation.Clear(asset));
         Assert.Null(asset.LocationOverride);
     }

@@ -1,4 +1,4 @@
-namespace LupiraPhotoApi.Core.Application.Import;
+namespace LupiraPhotoApi.Core.Domain;
 
 public static class GeoMath
 {

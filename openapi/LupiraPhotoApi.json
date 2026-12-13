@@ -111,7 +111,7 @@
         "tags": [
           "Photos"
         ],
-        "summary": "List assets (keyset-paged, newest taken first by default) with presigned thumbnail URLs. trashed=true lists only the trash.",
+        "summary": "List assets (keyset-paged, newest taken first by default) with presigned thumbnail URLs. certainty=Approximate lists positions to review; trashed=true lists only the trash.",
         "operationId": "ListPhotos",
         "parameters": [
           {
@@ -156,6 +156,13 @@
             "in": "query",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "certainty",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LocationCertainty"
             }
           },
           {
@@ -570,7 +577,7 @@
         "tags": [
           "Photos"
         ],
-        "summary": "Library totals and counts by kind, status, geotag source and month.",
+        "summary": "Library totals and counts by kind, status, geotag source, location certainty and month.",
         "operationId": "GetPhotoStats",
         "responses": {
           "200": {
@@ -811,7 +818,7 @@
         "tags": [
           "Photos"
         ],
-        "summary": "Measured-location Ready photos per ~100 m cell with their distinct UTC days, most days first.",
+        "summary": "Ready photos with an exact or likely position per ~100 m cell with their distinct UTC days, most days first.",
         "operationId": "GetPhotoDensity",
         "parameters": [
           {
@@ -1530,7 +1537,7 @@
         "tags": [
           "Photos"
         ],
-        "summary": "Re-derive the location of photos placed from location history (e.g. after location data was repaired). Lists them; apply re-queues them.",
+        "summary": "Re-derive the location of photos placed from location history or nearby photos (e.g. after location data was repaired). Lists them; apply re-derives them.",
         "operationId": "ReprocessHistoryGeotags",
         "requestBody": {
           "content": {
@@ -1894,7 +1901,8 @@
           "ExifGps",
           "LocationHistory",
           "Folder",
-          "Manual"
+          "Manual",
+          "NearbyPhotos"
         ]
       },
       "GpsCoordinateDto": {
@@ -2137,7 +2145,14 @@
             ]
           }
         },
-        "description": "A photo placed from location history, with the place it holds before reprocessing."
+        "description": "A photo placed from location history or nearby photos, with the place it holds before re-deriving."
+      },
+      "LocationCertainty": {
+        "enum": [
+          "Exact",
+          "Likely",
+          "Approximate"
+        ]
       },
       "LookupPhotosRequest": {
         "required": [
@@ -2256,6 +2271,9 @@
           "status",
           "takenAt",
           "geotagSource",
+          "locationCertainty",
+          "locationUncertaintyM",
+          "locationEvidenceOffsetS",
           "contentType",
           "sizeBytes",
           "createdAt",
@@ -2293,6 +2311,33 @@
           },
           "geotagSource": {
             "$ref": "#/components/schemas/GeotagSource"
+          },
+          "locationCertainty": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "How well the position is known; null without one.",
+                "$ref": "#/components/schemas/LocationCertainty"
+              }
+            ]
+          },
+          "locationUncertaintyM": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "The radius the true spot likely lies within, when known.",
+            "format": "double"
+          },
+          "locationEvidenceOffsetS": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Seconds between the capture and the evidence a derived position rests on.",
+            "format": "double"
           },
           "placeLabel": {
             "type": [
@@ -2476,6 +2521,9 @@
           "status",
           "takenAt",
           "geotagSource",
+          "locationCertainty",
+          "locationUncertaintyM",
+          "locationEvidenceOffsetS",
           "contentType",
           "sizeBytes",
           "takenAtSource"
@@ -2539,6 +2587,33 @@
           },
           "geotagSource": {
             "$ref": "#/components/schemas/GeotagSource"
+          },
+          "locationCertainty": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "How well the position is known; null without one.",
+                "$ref": "#/components/schemas/LocationCertainty"
+              }
+            ]
+          },
+          "locationUncertaintyM": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "The radius the true spot likely lies within, when known.",
+            "format": "double"
+          },
+          "locationEvidenceOffsetS": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Seconds between the capture and the evidence a derived position rests on.",
+            "format": "double"
           },
           "contentType": {
             "type": "string"
@@ -2729,6 +2804,16 @@
               "string"
             ]
           },
+          "locationCertainty": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LocationCertainty"
+              }
+            ]
+          },
           "thumbUrl": {
             "type": [
               "null",
@@ -2798,6 +2883,7 @@
           "byKind",
           "byStatus",
           "byGeotagSource",
+          "byLocationCertainty",
           "byMonth",
           "byCamera"
         ],
@@ -2836,6 +2922,14 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          "byLocationCertainty": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Located assets only."
           },
           "byMonth": {
             "type": "object",
@@ -2918,6 +3012,14 @@
               "string"
             ],
             "description": "A curated place name; omit to reverse-geocode the coordinates."
+          },
+          "uncertaintyM": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "The radius in metres the true spot likely lies within; omit for an exact spot.",
+            "format": "double"
           },
           "ids": {
             "type": [
@@ -3018,10 +3120,10 @@
           },
           "apply": {
             "type": "boolean",
-            "description": "Re-queue the matches; without it the request only lists them."
+            "description": "Re-derive the matches; without it the request only lists them."
           }
         },
-        "description": "Selects Ready photos placed from location history, optionally within a capture-time window."
+        "description": "Selects Ready photos placed from location history or nearby photos, optionally within a capture-time window."
       },
       "ReprocessHistoryGeotagsResponse": {
         "required": [
@@ -3168,6 +3270,14 @@
               "string"
             ],
             "description": "A curated place name; omit to reverse-geocode the coordinates."
+          },
+          "uncertaintyM": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "The radius in metres the true spot likely lies within; omit for an exact spot.",
+            "format": "double"
           }
         },
         "description": "A hand-set location; outranks the file's own GPS until cleared."

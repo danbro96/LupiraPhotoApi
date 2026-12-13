@@ -11,4 +11,7 @@ public enum GeotagSource
 
     /// <summary>Hand-set via <see cref="PhotoAsset.LocationOverride"/>; outranks the file's own GPS.</summary>
     Manual,
+
+    /// <summary>From the owner's phone GPS photos around the capture time — assumed, not measured.</summary>
+    NearbyPhotos,
 }

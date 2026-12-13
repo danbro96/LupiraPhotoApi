@@ -14,6 +14,9 @@ public sealed class FakeReverseGeocoder : IReverseGeocoder
 {
     public string? Label { get; set; } = "Testville";
 
+    /// <summary>Wins over <see cref="Label"/> when set.</summary>
+    public Func<double, double, string?>? LabelAt { get; set; }
+
     public Task<string?> ReverseLabelAsync(double latitude, double longitude, CancellationToken ct = default) =>
-        Task.FromResult(Label);
+        Task.FromResult(LabelAt is { } at ? at(latitude, longitude) : Label);
 }

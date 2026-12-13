@@ -7,14 +7,14 @@ using Xunit;
 
 namespace LupiraPhotoApi.IntegrationTests;
 
-/// <summary>Where the owner's photos were measured to be taken, per ~100 m cell.</summary>
+/// <summary>Where the owner's photos were taken, per ~100 m cell, from exact or likely positions.</summary>
 public class PhotoDensityTests(PhotoApiTestFactory factory) : IntegrationTest(factory)
 {
     private static async Task<List<PhotoDensityCellDto>> DensityAsync(HttpClient api, string query = "") =>
         (await api.GetFromJsonAsync<List<PhotoDensityCellDto>>($"/photos/density{query}", Json))!;
 
     [Fact]
-    public async Task CountsOnlyTheOwnersReadyUntrashedMeasuredLocations()
+    public async Task CountsOnlyTheOwnersReadyUntrashedExactOrLikelyLocations()
     {
         var anna = Factory.ApiClient("anna@example.com");
         var erik = Factory.ApiClient("erik@example.com");
@@ -30,7 +30,8 @@ public class PhotoDensityTests(PhotoApiTestFactory factory) : IntegrationTest(fa
         duplicate.Status = AssetStatus.Duplicate;
         await StoreAsync(
             Located(me, 59.33, 18.07, day),
-            Located(me, 59.3301, 18.0701, day.AddDays(1), GeotagSource.LocationHistory),
+            Located(me, 59.3301, 18.0701, day.AddDays(1), GeotagSource.LocationHistory, new LocationEvidence { UncertaintyM = 100, OffsetS = 300 }),
+            Located(me, 59.3301, 18.0701, day.AddDays(2), GeotagSource.LocationHistory, new LocationEvidence { UncertaintyM = 100, OffsetS = 7200 }),
             Located(me, 57.70, 11.97, day, GeotagSource.Folder),
             trashed, failed, duplicate, Seeded(me),
             Located(other, 55.60, 13.00, day));

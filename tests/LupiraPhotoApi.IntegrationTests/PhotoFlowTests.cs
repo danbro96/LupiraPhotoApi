@@ -83,12 +83,8 @@ public class PhotoFlowTests(PhotoApiTestFactory factory) : IntegrationTest(facto
     [Fact]
     public async Task NoGps_FallsBackToLocationHistory()
     {
-        Factory.History.Hit = new LupiraPhotoApi.Core.Application.Processing.LocationHistoryHit
-        {
-            Latitude = 56.05,
-            Longitude = 14.15,
-            Label = "Home",
-        };
+        Factory.History.HitAt = ts => HistoryFix(56.05, 14.15, ts);
+        Factory.Geo.Label = "Åhus";
         var api = Factory.ApiClient("anna@example.com");
         var bytes = TinyJpeg();
         var id = await UploadFlowAsync(api, PhotoDeclare(bytes, lat: null, lon: null), bytes);
@@ -96,7 +92,7 @@ public class PhotoFlowTests(PhotoApiTestFactory factory) : IntegrationTest(facto
         var ready = await WaitForStatusAsync(api, id, AssetStatus.Ready);
         Assert.Equal(GeotagSource.LocationHistory, ready.GeotagSource);
         Assert.Equal(56.05, ready.Latitude);
-        Assert.Equal("Home", ready.PlaceLabel);
+        Assert.Equal("Åhus", ready.PlaceLabel);
     }
 
     [Fact]

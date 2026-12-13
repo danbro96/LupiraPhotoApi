@@ -30,8 +30,16 @@ public sealed class PhotoAsset
 
     public GeotagSource GeotagSource { get; set; }
 
-    /// <summary>The place hint's curated label, else a reverse-geocode label; re-derived only on reprocess.</summary>
+    /// <summary>The place hint's curated label, else a reverse-geocode label, else an estimate's neighbour's label.</summary>
     public string? PlaceLabel { get; set; }
+
+    public LocationEvidence? LocationEvidence { get; set; }
+
+    /// <summary>Null only when there is no position.</summary>
+    public LocationCertainty? LocationCertainty { get; set; }
+
+    /// <summary>The geotag rules the position was last derived under; 0 for one derived before they were versioned.</summary>
+    public int GeotagRulesVersion { get; set; }
 
     public string ContentType { get; set; } = string.Empty;
 

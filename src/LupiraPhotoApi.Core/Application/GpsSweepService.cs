@@ -9,7 +9,7 @@ namespace LupiraPhotoApi.Core.Application;
 /// <summary>Finds GPS fixes a camera can't have taken. A spike is a fix both of its neighbours would have had to
 /// fly to while they sit close to each other. A repeat is one coordinate on several days — a stale fix, but also
 /// what a home looks like, so it is rejected only when named.</summary>
-public sealed class GpsSweepService(IDocumentSession session, PhotoPresigner presigner)
+public sealed class GpsSweepService(IDocumentSession session, PhotoPresigner presigner, GeotagRefreshService refresh)
 {
     public const double SpikeKmh = 1000;
     public const int SampleLimit = 50;
@@ -51,7 +51,8 @@ public sealed class GpsSweepService(IDocumentSession session, PhotoPresigner pre
         {
             var now = DateTimeOffset.UtcNow;
             var ids = rejections.Keys.ToList();
-            foreach (var asset in await session.Query<PhotoAsset>().Where(a => ids.Contains(a.Id)).ToListAsync(ct))
+            var assets = await session.Query<PhotoAsset>().Where(a => ids.Contains(a.Id)).ToListAsync(ct);
+            foreach (var asset in assets)
             {
                 // A legacy phone fix lives only in Latitude/Longitude, which reprocessing clears; keep it for a restore.
                 asset.PlaceHint ??= PlaceHint.LegacyDevice(asset);
@@ -68,6 +69,7 @@ public sealed class GpsSweepService(IDocumentSession session, PhotoPresigner pre
             }
 
             await session.SaveChangesAsync(ct);
+            await refresh.RefreshAroundAsync(principalId, assets.Where(GeotagRefreshService.IsNeighborEvidence).Select(a => a.TakenAt), ct);
         }
 
         return OpResult<GpsSweepResponse>.Ok(new GpsSweepResponse

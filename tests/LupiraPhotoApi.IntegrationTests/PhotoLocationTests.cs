@@ -118,6 +118,35 @@ public class PhotoLocationTests(PhotoApiTestFactory factory) : IntegrationTest(f
     }
 
     [Fact]
+    public async Task Relocate_WithAnUncertainty_IsApproximate()
+    {
+        var api = Factory.ApiClient("anna@example.com");
+        var bytes = TinyJpeg();
+        var id = await UploadFlowAsync(api, PhotoDeclare(bytes), bytes);
+        await WaitForStatusAsync(api, id, AssetStatus.Ready);
+
+        await RelocateAsync(api, new RelocatePhotosRequest { Latitude = 59.437, Longitude = 24.745, UncertaintyM = 5000, Ids = [id] });
+
+        var dto = await api.GetFromJsonAsync<PhotoAssetDto>($"/photos/{id}", Json);
+        Assert.Equal((GeotagSource.Manual, LocationCertainty.Approximate, 5000.0), (dto!.GeotagSource, dto.LocationCertainty!.Value, dto.LocationUncertaintyM!.Value));
+
+        (await api.PostAsync($"/photos/{id}/reprocess", null)).EnsureSuccessStatusCode();
+        Assert.Equal(LocationCertainty.Approximate, (await WaitForStatusAsync(api, id, AssetStatus.Ready)).LocationCertainty);
+    }
+
+    [Fact]
+    public async Task SetLocation_WithANonPositiveUncertainty_IsRejected()
+    {
+        var api = Factory.ApiClient("anna@example.com");
+        var asset = Shot(await PrincipalIdAsync(api), "SM-G991B", StaleLat, StaleLon, Day);
+        await StoreAsync(asset);
+
+        var response = await api.PutAsJsonAsync($"/photos/{asset.Id}/location", new SetPhotoLocationRequest { Latitude = 59.02, Longitude = 16.47, UncertaintyM = 0 }, Json);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task SetLocation_OnSomeoneElsesAsset_IsNotFound()
     {
         var anna = Factory.ApiClient("anna@example.com");

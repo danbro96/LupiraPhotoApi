@@ -11,12 +11,14 @@ namespace LupiraPhotoApi.Workers;
 /// <summary>The processing loop: claims Uploaded assets (plus expired-lease Processing ones — crash
 /// recovery) and runs the thumbnail + geotag pipeline. Single replica at family scale; the lease is
 /// crash recovery, not contention control. One bad tick never kills the loop. Hourly sub-tick expires
-/// stale Declared assets.</summary>
+/// stale Declared assets and re-derives geotags made under older rules.</summary>
 public sealed class PhotoProcessingWorker(
     IServiceScopeFactory scopeFactory,
     IOptions<PhotoOptions> options,
     ILogger<PhotoProcessingWorker> logger) : BackgroundService
 {
+    private const int OutdatedGeotagBatch = 500;
+
     private static readonly TimeSpan JanitorEvery = TimeSpan.FromHours(1);
 
     private readonly PhotoOptions _opts = options.Value;
@@ -47,6 +49,7 @@ public sealed class PhotoProcessingWorker(
         var session = scope.ServiceProvider.GetRequiredService<IDocumentSession>();
         var pipeline = scope.ServiceProvider.GetRequiredService<PhotoProcessingService>();
         var store = scope.ServiceProvider.GetRequiredService<IObjectStore>();
+        var refresh = scope.ServiceProvider.GetRequiredService<GeotagRefreshService>();
         var now = DateTimeOffset.UtcNow;
 
         var claimable = await session.Query<PhotoAsset>()
@@ -88,12 +91,17 @@ public sealed class PhotoProcessingWorker(
 
             session.Store(asset);
             await session.SaveChangesAsync(ct);
+            if (asset.Status == AssetStatus.Ready && GeotagRefreshService.IsNeighborEvidence(asset))
+                await refresh.RefreshAroundAsync(asset.PrincipalId, [asset.TakenAt], ct);
         }
 
         if (now - _lastJanitorRun >= JanitorEvery)
         {
             _lastJanitorRun = now;
             await ExpireStaleDeclaredAsync(session, store, now, ct);
+            var refreshed = await refresh.RefreshOutdatedAsync(OutdatedGeotagBatch, ct);
+            if (refreshed > 0)
+                logger.LogInformation("Re-derived {Count} geotags under rules version {Version}.", refreshed, GeotagResolver.RulesVersion);
         }
     }
 

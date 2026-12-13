@@ -18,6 +18,15 @@ public sealed class PhotoAssetDto
 
     public required GeotagSource GeotagSource { get; set; }
 
+    /// <summary>How well the position is known; null without one.</summary>
+    public required LocationCertainty? LocationCertainty { get; set; }
+
+    /// <summary>The radius the true spot likely lies within, when known.</summary>
+    public required double? LocationUncertaintyM { get; set; }
+
+    /// <summary>Seconds between the capture and the evidence a derived position rests on.</summary>
+    public required double? LocationEvidenceOffsetS { get; set; }
+
     public string? PlaceLabel { get; set; }
 
     public required string ContentType { get; set; }

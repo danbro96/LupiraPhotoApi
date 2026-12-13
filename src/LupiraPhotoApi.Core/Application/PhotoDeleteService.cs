@@ -6,7 +6,7 @@ using Marten;
 
 namespace LupiraPhotoApi.Core.Application;
 
-public sealed class PhotoDeleteService(IDocumentSession session, IObjectStore store, PhotoPresigner presigner)
+public sealed class PhotoDeleteService(IDocumentSession session, IObjectStore store, PhotoPresigner presigner, GeotagRefreshService refresh)
 {
     // Committed per batch, so an interrupted sweep keeps its progress and a retry resumes it.
     private const int PurgeBatchSize = 100;
@@ -17,6 +17,8 @@ public sealed class PhotoDeleteService(IDocumentSession session, IObjectStore st
         if (asset is null || asset.PrincipalId != principalId) return OpResult.NotFound();
 
         await PurgeAsync([asset], ct);
+        if (asset.TrashedAt is null && GeotagRefreshService.IsNeighborEvidence(asset))
+            await refresh.RefreshAroundAsync(principalId, [asset.TakenAt], ct);
         return OpResult.Ok();
     }
 

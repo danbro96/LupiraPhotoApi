@@ -20,36 +20,48 @@ owner-scoped. Bytes live in an S3-compatible object store (Garage); Postgres hol
 - **Processing** — a worker claims Uploaded assets (leased; crash-recoverable), renders a 512 px WebP
   thumbnail (Magick.NET for stills incl. HEIC; ffmpeg poster frames for video), and geotags: client EXIF
   GPS → reverse-geocode label via lupira-geo-api; no GPS → timestamp match against the owner's location
-  history via lupira-location-api's internal seam (~100 m quantized). A hand-set location outranks all of
-  these; a fix the GPS sweep rejected is skipped. Geotag lookups are soft — an asset becomes Ready without a label rather than failing. Failed
-  attempts retry with exponential backoff.
-- **Location corrections** — `PUT /photos/{id}/location` hand-sets coordinates (and optionally a label);
-  `POST /photos/relocate` does it for every asset a selector matches (ids, or a time window narrowed by
-  camera model and current coordinate — the shape of a camera's stale GPS fix; `dryRun` previews). The
-  override is stored apart from the resolved geotag (`geotagSource: Manual`), so reprocessing re-applies
-  it. `DELETE /photos/{id}/location` drops it and re-queues the asset to re-derive. Manual geotags show on
-  the map but not in the measured-location density.
+  history via lupira-location-api's internal seam (~100 m quantized), labelled the same way; no history →
+  the owner's phone GPS photos around the capture time (`NearbyPhotos`: two that bracket it within 12 h and
+  sit within 25 km → the nearer, else one within 2 h; it takes the neighbour's label). Phone uploads only,
+  on both sides, and only photos' own fixes count, so estimates never chain. A hand-set location outranks
+  all of these; a fix the GPS sweep rejected is skipped. Geotag lookups are soft — an asset becomes Ready
+  without a label rather than failing. Failed attempts retry with exponential backoff.
+- **Location certainty** — every position carries `locationCertainty`: `Exact` (the photo's own fix, or a
+  hand-set spot), `Likely` (history or nearby evidence within 30 min, a history radius up to 250 m or
+  neighbours within 1 km of each other), `Approximate` (an import folder's place, a hand-set spot with an
+  uncertainty, or distant evidence); null without a position. `locationUncertaintyM` and
+  `locationEvidenceOffsetS` give the radius and time gap behind it.
+- **Geotag refresh** — geotags that never rested on the file's own GPS (none, history, nearby) are
+  re-derived in place, without the original: around a phone GPS photo that finishes processing, is
+  trashed or restored, or is rejected by the GPS sweep (±12 h); and by the hourly janitor for phone photos
+  whose geotag was made under older rules (500 per pass, each stamped with the rules version).
+- **Location corrections** — `PUT /photos/{id}/location` hand-sets coordinates (optionally a label, and an
+  `uncertaintyM` radius when the spot is only roughly known); `POST /photos/relocate` does it for every
+  asset a selector matches (ids, or a time window narrowed by camera model and current coordinate — the
+  shape of a camera's stale GPS fix; `dryRun` previews). The override is stored apart from the resolved
+  geotag (`geotagSource: Manual`), so reprocessing re-applies it. `DELETE /photos/{id}/location` drops it
+  and re-queues the asset to re-derive.
 - **Capture-time corrections** — `PUT /photos/{id}/taken-at` hand-sets the time; `POST /photos/retime` shifts
   (`shiftBy`) or sets (`setTo`) it on every asset a selector matches (ids, or a time window narrowed by camera
   model and device; `dryRun` lists before/after). The derived time is kept beneath the override
   (`takenAtSource: Manual`), so an import re-run refreshes only that, and duplicate detection still matches a
   copy on the file's own time. `DELETE /photos/{id}/taken-at` restores the derived time. A photo geotagged from
-  location history is re-queued on any time change, so its location follows the new time. For a whole camera,
+  location history or nearby photos is re-queued on any time change, so its location follows the new time. For a whole camera,
   the import map's `clock <camera> = utc | ±HH:MM | <IANA zone>` line reads its EXIF in that zone instead
   (an EXIF offset still wins).
 - **GPS sweep** — `POST /photos/gps-sweep` checks Ready photos with exact times, per phone or imported camera:
   a spike (over 1000 km/h to and from both neighbours within 6 h, which sit close to each other) and a repeat
   (one coordinate on two or more days — a stale fix, or a home). It reports counts and samples; `apply` rejects
   every spike plus the repeats listed in `rejectCoordinates`, re-queues them and returns their ids. Processing
-  skips a rejected fix on every run, so the photo falls back to location history, else no location; the asset
+  skips a rejected fix on every run, so the photo falls back to location history, then nearby photos, else no location; the asset
   carries `gpsRejection` (coordinate and reason). `DELETE /photos/{id}/gps-rejection` undoes it.
 - **History re-geotag** — `POST /photos/history-geotags/reprocess` lists Ready photos placed from location
-  history (optionally in a capture-time window); `apply` re-queues them so they follow repaired location data.
-  A photo whose time no longer has location evidence ends with no location.
-- **Query** — keyset-paged list (time window, bbox, kind, status, located, place, source album, trash)
+  history or nearby photos (optionally in a capture-time window); `apply` re-derives them in place so they
+  follow repaired location data. A photo whose time no longer has location evidence ends with no location.
+- **Query** — keyset-paged list (time window, bbox, kind, status, located, location certainty, place, source album, trash)
   with presigned thumbnail URLs, id lookup, a GeoJSON map layer clustered server-side (a point per photo
   when the viewport is sparse or at street level, else per-cell counts on a Web Mercator grid three levels
-  below the viewport's zoom, so the response stays bounded), measured-location photo counts per ~100 m cell, stats, imported albums, place-label suggestions,
+  below the viewport's zoom, so the response stays bounded), photo counts per ~100 m cell from exact or likely positions, stats, imported albums, place-label suggestions,
   and single-asset reads with a short-lived presigned original URL. A presigned GET is reused for half its
   expiry, so clients' URL-keyed image caches hit across refetches.
 - **Trash** — `POST /photos/{id}/trash` / `restore` soft-delete without touching status or bytes. Trashed

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LupiraPhotoApi.Core.Application.Import;
+using LupiraPhotoApi.Core.Domain;
 
 namespace LupiraPhotoApi.Clients;
 

@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using Lupira.Testing.Postgres;
-using LupiraPhotoApi.Core.Application.Processing;
 using LupiraPhotoApi.Core.Domain;
 using LupiraPhotoApi.Core.Dtos.Photos;
 using Marten;
@@ -86,9 +85,8 @@ public class PhotoTimeTests(PhotoApiTestFactory factory) : IntegrationTest(facto
     {
         var api = Factory.ApiClient("anna@example.com");
         var takenAt = new DateTimeOffset(2026, 8, 20, 10, 0, 0, TimeSpan.Zero);
-        Factory.History.HitAt = ts => ts < takenAt.AddMinutes(30)
-            ? new LocationHistoryHit { Latitude = 59.33, Longitude = 18.07, Label = "Stockholm" }
-            : new LocationHistoryHit { Latitude = 57.70, Longitude = 11.97, Label = "Göteborg" };
+        Factory.History.HitAt = ts => ts < takenAt.AddMinutes(30) ? HistoryFix(59.33, 18.07, ts) : HistoryFix(57.70, 11.97, ts);
+        Factory.Geo.LabelAt = (lat, _) => lat < 58 ? "Göteborg" : "Stockholm";
         var noGps = TinyJpeg(1);
         var historyId = await UploadFlowAsync(api, PhotoDeclare(noGps, mediaStoreId: "no-gps", lat: null, lon: null), noGps);
         var gps = TinyJpeg(2);

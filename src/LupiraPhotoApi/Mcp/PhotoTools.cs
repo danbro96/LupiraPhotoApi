@@ -18,12 +18,13 @@ public sealed class PhotoTools(
     CurrentUser user, PhotoQueryService query, PhotoStatsService stats, PhotoCurationService curation, GpsSweepService gpsSweep, HistoryGeotagService historyGeotags)
 {
     [McpServerTool(Name = "list_photos")]
-    [Description("List the caller's photo/video assets in a time window (newest first), optionally filtered to a bbox or kind. Items carry presigned thumbnail URLs.")]
+    [Description("List the caller's photo/video assets in a time window (newest first), optionally filtered to a bbox, kind or location certainty. Items carry presigned thumbnail URLs.")]
     public async Task<PhotoListResponse> ListPhotos(
         [Description("Window start, ISO-8601.")] DateTimeOffset? from = null,
         [Description("Window end, ISO-8601.")] DateTimeOffset? to = null,
         [Description("Viewport as minLon,minLat,maxLon,maxLat.")] string? bbox = null,
         [Description("Photo or Video.")] AssetKind? kind = null,
+        [Description("Exact, Likely or Approximate; Approximate lists positions worth reviewing.")] LocationCertainty? certainty = null,
         [Description("Max items (default 100, cap 500).")] int? limit = null,
         [Description("Opaque cursor from a previous page.")] string? cursor = null,
         CancellationToken ct = default)
@@ -36,7 +37,7 @@ public sealed class PhotoTools(
         }
 
         var pid = (await user.GetAsync(ct)).Id;
-        var result = await query.ListAsync(pid, from, to, parsed, kind, null, null, null, null, null, null, limit, cursor, ct);
+        var result = await query.ListAsync(pid, from, to, parsed, kind, null, null, certainty, null, null, null, null, limit, cursor, ct);
         return result.Require();
     }
 
@@ -51,12 +52,12 @@ public sealed class PhotoTools(
         var pid = (await user.GetAsync(ct)).Id;
         // Server-side filter: this used to page the newest 500 and match in memory, so anything older
         // than that window was simply unfindable.
-        var result = await query.ListAsync(pid, from, to, null, null, null, null, place, null, null, null, PhotoQueryService.MaxLimit, null, ct);
+        var result = await query.ListAsync(pid, from, to, null, null, null, null, null, place, null, null, null, PhotoQueryService.MaxLimit, null, ct);
         return result.Require().Items;
     }
 
     [McpServerTool(Name = "photo_stats")]
-    [Description("Library stats for the caller: totals, byte size, and counts by kind/status/geotag-source/month.")]
+    [Description("Library stats for the caller: totals, byte size, and counts by kind/status/geotag-source/location-certainty/month.")]
     public async Task<PhotoStats> Stats(CancellationToken ct = default)
     {
         var pid = (await user.GetAsync(ct)).Id;
@@ -69,6 +70,7 @@ public sealed class PhotoTools(
         [Description("New latitude.")] double latitude,
         [Description("New longitude.")] double longitude,
         [Description("Curated place label; omit to reverse-geocode.")] string? label = null,
+        [Description("Radius in metres the true spot likely lies within; omit for an exact spot.")] double? uncertaintyM = null,
         [Description("Asset ids (max 2000).")] List<Guid>? ids = null,
         [Description("Window start, ISO-8601 (required with to when no ids).")] DateTimeOffset? from = null,
         [Description("Window end, ISO-8601.")] DateTimeOffset? to = null,
@@ -84,6 +86,7 @@ public sealed class PhotoTools(
             Latitude = latitude,
             Longitude = longitude,
             Label = label,
+            UncertaintyM = uncertaintyM,
             Ids = ids,
             From = from,
             To = to,
@@ -97,7 +100,7 @@ public sealed class PhotoTools(
     }
 
     [McpServerTool(Name = "clear_photo_location")]
-    [Description("Drop an asset's hand-set location and re-queue it so its geotag is re-derived from the file, hint and history.")]
+    [Description("Drop an asset's hand-set location and re-queue it so its geotag is re-derived from the file, hint, history and nearby photos.")]
     public async Task<PhotoAssetDto> ClearPhotoLocation(
         [Description("Asset id.")] Guid id,
         CancellationToken ct = default)
@@ -108,7 +111,7 @@ public sealed class PhotoTools(
     }
 
     [McpServerTool(Name = "retime_photos")]
-    [Description("Hand-set the capture time of every asset the selector matches — e.g. a camera whose clock ran in the wrong zone. Give exactly one of shiftBy or setTo. Select by ids, or by from+to narrowed by cameraModel and/or deviceId. The time outranks the file's and survives import re-runs; a photo placed from location history is re-queued to follow the new time. clear_photo_time undoes it per asset. Preview with dryRun=true first: it lists before/after.")]
+    [Description("Hand-set the capture time of every asset the selector matches — e.g. a camera whose clock ran in the wrong zone. Give exactly one of shiftBy or setTo. Select by ids, or by from+to narrowed by cameraModel and/or deviceId. The time outranks the file's and survives import re-runs; a photo placed from location history or nearby photos is re-queued to follow the new time. clear_photo_time undoes it per asset. Preview with dryRun=true first: it lists before/after.")]
     public async Task<RetimePhotosResponse> RetimePhotos(
         [Description("Signed shift added to each current time, as [-][d.]hh:mm:ss (e.g. -01:00:00).")] TimeSpan? shiftBy = null,
         [Description("One ISO-8601 time for every match.")] DateTimeOffset? setTo = null,
@@ -148,7 +151,7 @@ public sealed class PhotoTools(
     }
 
     [McpServerTool(Name = "sweep_photo_gps")]
-    [Description("Find impossible GPS fixes per camera among photos with exact times: spikes (>1000 km/h to and from both neighbours, which sit close to each other) and coordinates repeated on several days. Reports counts and capped samples. apply=true rejects every spike plus the repeats named in rejectCoordinates, re-queues them and returns their ids (rejectedIds); a rejected photo falls back to location history, else no location. Run after fixing clocks with retime_photos; restore_photo_gps undoes.")]
+    [Description("Find impossible GPS fixes per camera among photos with exact times: spikes (>1000 km/h to and from both neighbours, which sit close to each other) and coordinates repeated on several days. Reports counts and capped samples. apply=true rejects every spike plus the repeats named in rejectCoordinates, re-queues them and returns their ids (rejectedIds); a rejected photo falls back to location history, then nearby photos, else no location. Run after fixing clocks with retime_photos; restore_photo_gps undoes.")]
     public async Task<GpsSweepResponse> SweepPhotoGps(
         [Description("Window start, ISO-8601.")] DateTimeOffset? from = null,
         [Description("Window end, ISO-8601.")] DateTimeOffset? to = null,
@@ -163,11 +166,11 @@ public sealed class PhotoTools(
     }
 
     [McpServerTool(Name = "reprocess_history_geotags")]
-    [Description("Re-derive the location of photos placed from location history (no GPS of their own), e.g. after location data was repaired. Dry run by default (lists them with their current place); apply re-queues them. A photo whose time no longer has location evidence ends with no location.")]
+    [Description("Re-derive the location of photos placed from location history or nearby photos (no GPS of their own), e.g. after location data was repaired. Dry run by default (lists them with their current place); apply re-derives them. A photo whose time no longer has location evidence ends with no location.")]
     public async Task<ReprocessHistoryGeotagsResponse> ReprocessHistoryGeotags(
         [Description("Window start on capture time, ISO-8601.")] DateTimeOffset? from = null,
         [Description("Window end, ISO-8601.")] DateTimeOffset? to = null,
-        [Description("Re-queue; default is a dry run.")] bool apply = false,
+        [Description("Re-derive; default is a dry run.")] bool apply = false,
         CancellationToken ct = default)
     {
         var pid = (await user.GetAsync(ct)).Id;

@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using LupiraPhotoApi.Core.Domain;
 using LupiraPhotoApi.Core.Storage;
-using Microsoft.Extensions.Logging;
 
 namespace LupiraPhotoApi.Core.Application.Processing;
 
@@ -13,10 +12,8 @@ public sealed class PhotoProcessingService(
     IObjectStore store,
     IPhotoThumbnailer photoThumbnailer,
     IVideoThumbnailer videoThumbnailer,
-    IReverseGeocoder reverseGeocoder,
-    ILocationHistoryClient locationHistory,
-    IMediaMetadataReader metadataReader,
-    ILogger<PhotoProcessingService> logger)
+    GeotagResolver geotagResolver,
+    IMediaMetadataReader metadataReader)
 {
     public async Task ProcessAsync(PhotoAsset asset, string authentikSub, CancellationToken ct)
     {
@@ -49,7 +46,8 @@ public sealed class PhotoProcessingService(
 
             var metadata = await metadataReader.ReadAsync(tempPath, asset.Kind, ct);
             if (metadata.Camera is { } camera) asset.Camera = camera;
-            await GeotagAsync(asset, metadata, authentikSub, ct);
+            var fileFix = metadata is { Latitude: { } lat, Longitude: { } lon } ? (lat, lon) : ((double, double)?)null;
+            await geotagResolver.ResolveAsync(asset, fileFix, authentikSub, ct);
         }
         finally
         {
@@ -61,48 +59,5 @@ public sealed class PhotoProcessingService(
             {
             }
         }
-    }
-
-    /// <summary>A hand-set location → file EXIF GPS → the declared hint (phone coordinates or an import folder)
-    /// → the owner's location history → none. A curated label beats reverse geocoding. A rejected fix is skipped
-    /// wherever it turns up.</summary>
-    private async Task GeotagAsync(PhotoAsset asset, MediaMetadata metadata, string authentikSub, CancellationToken ct)
-    {
-        if (asset.LocationOverride is { } manual)
-        {
-            (asset.Latitude, asset.Longitude, asset.GeotagSource) = (manual.Latitude, manual.Longitude, GeotagSource.Manual);
-            asset.PlaceLabel = manual.Label ?? await reverseGeocoder.ReverseLabelAsync(manual.Latitude, manual.Longitude, ct);
-            return;
-        }
-
-        var hint = asset.PlaceHint ?? PlaceHint.LegacyDevice(asset);
-        string? label = null;
-
-        if (metadata is { Latitude: { } fileLat, Longitude: { } fileLon } && !GpsSweepService.IsRejected(asset, fileLat, fileLon))
-        {
-            (asset.Latitude, asset.Longitude, asset.GeotagSource) = (fileLat, fileLon, GeotagSource.ExifGps);
-        }
-        else if (hint is { Latitude: { } hintLat, Longitude: { } hintLon }
-                 && (hint.Source == PlaceHintSource.Folder || !GpsSweepService.IsRejected(asset, hintLat, hintLon)))
-        {
-            var source = hint.Source == PlaceHintSource.Folder ? GeotagSource.Folder : GeotagSource.ExifGps;
-            (asset.Latitude, asset.Longitude, asset.GeotagSource) = (hintLat, hintLon, source);
-        }
-        else if (await locationHistory.PlaceAtAsync(authentikSub, asset.TakenAt, ct) is { } hit)
-        {
-            (asset.Latitude, asset.Longitude, asset.GeotagSource) = (hit.Latitude, hit.Longitude, GeotagSource.LocationHistory);
-            label = hit.Label;
-            logger.LogDebug("Asset {AssetId} geotagged from location history.", asset.Id);
-        }
-        else
-        {
-            (asset.Latitude, asset.Longitude, asset.GeotagSource) = (null, null, GeotagSource.None);
-        }
-
-        if (hint?.Label is { } curated)
-            label = curated;
-        else if (asset.GeotagSource is GeotagSource.ExifGps or GeotagSource.Folder)
-            label = await reverseGeocoder.ReverseLabelAsync(asset.Latitude!.Value, asset.Longitude!.Value, ct);
-        asset.PlaceLabel = label;
     }
 }

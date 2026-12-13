@@ -7,7 +7,7 @@ namespace LupiraPhotoApi.Core.Application;
 
 /// <summary>Trash and restore. Permanent removal — emptying the trash, the retention sweep — is
 /// <see cref="PhotoDeleteService"/>'s.</summary>
-public sealed class PhotoTrashService(IDocumentSession session, PhotoPresigner presigner)
+public sealed class PhotoTrashService(IDocumentSession session, PhotoPresigner presigner, GeotagRefreshService refresh)
 {
     public Task<OpResult<PhotoAssetDto>> TrashAsync(Guid principalId, Guid assetId, CancellationToken ct) =>
         ApplyAsync(principalId, assetId, asset => AssetTrash.TryTrash(asset, DateTimeOffset.UtcNow), ct);
@@ -24,6 +24,7 @@ public sealed class PhotoTrashService(IDocumentSession session, PhotoPresigner p
         {
             session.Store(asset);
             await session.SaveChangesAsync(ct);
+            if (GeotagRefreshService.IsNeighborEvidence(asset)) await refresh.RefreshAroundAsync(asset.PrincipalId, [asset.TakenAt], ct);
         }
 
         return OpResult<PhotoAssetDto>.Ok(await presigner.ToDtoAsync(asset, includeOriginal: false, ct));

@@ -58,6 +58,7 @@ public sealed class PhotoApiTestFactory : LupiraApiFactory<Program>
         await Store.Advanced.ResetAllData();
         S3.Objects.Clear();
         Geo.Label = "Testville";
+        Geo.LabelAt = null;
         History.Hit = null;
         History.HitAt = null;
         Places.Known.Clear();

@@ -26,26 +26,58 @@ public class GeotagSelectionTests
         string? reverseLabel = null,
         LocationHistoryHit? historyHit = null,
         FakeObjectStore? store = null,
-        MediaMetadata? file = null) =>
+        MediaMetadata? file = null,
+        GpsNeighbor? before = null,
+        GpsNeighbor? after = null) =>
         new(
             store ?? new FakeObjectStore(),
             new FakeThumbnailer(),
             new FakeThumbnailer(),
-            new FakeGeocoder(reverseLabel),
-            new FakeHistory(historyHit),
-            new FakeMetadata(file ?? MediaMetadata.Empty),
-            NullLogger<PhotoProcessingService>.Instance);
+            new GeotagResolver(new FakeGeocoder(reverseLabel), new FakeHistory(historyHit), new FakeNearby(before, after), NullLogger<GeotagResolver>.Instance),
+            new FakeMetadata(file ?? MediaMetadata.Empty));
+
+    private static LocationHistoryHit Fix(double lat, double lon, DateTimeOffset? fixAt = null) => new()
+    {
+        Latitude = lat,
+        Longitude = lon,
+        Source = LocationHistorySource.Fix,
+        FixAt = fixAt ?? TakenAt,
+        RadiusM = null,
+        MaxGapS = null,
+    };
+
+    private static LocationHistoryHit Visit(double lat, double lon, double radiusM, double maxGapS, DateTimeOffset? fixAt = null) => new()
+    {
+        Latitude = lat,
+        Longitude = lon,
+        Source = LocationHistorySource.Visit,
+        FixAt = fixAt,
+        RadiusM = radiusM,
+        MaxGapS = maxGapS,
+    };
+
+    private static GpsNeighbor Neighbor(TimeSpan offset, double lat, double lon, string? label = null) => new()
+    {
+        Id = Guid.NewGuid(),
+        TakenAt = TakenAt + offset,
+        Latitude = lat,
+        Longitude = lon,
+        PlaceLabel = label,
+    };
 
     [Fact]
     public async Task ClientCoordinates_Win_AndGetReverseLabel()
     {
         var asset = Asset(59.33, 18.07);
-        await Service(reverseLabel: "Stockholm", historyHit: new LocationHistoryHit { Latitude = 0, Longitude = 0, Label = "Wrong" })
+        await Service(reverseLabel: "Stockholm", historyHit: Fix(0, 0))
             .ProcessAsync(asset, "sub-1", CancellationToken.None);
 
         Assert.Equal(GeotagSource.ExifGps, asset.GeotagSource);
         Assert.Equal("Stockholm", asset.PlaceLabel);
         Assert.Equal(59.33, asset.Latitude);
+        Assert.Equal(LocationCertainty.Exact, asset.LocationCertainty);
+        Assert.Null(asset.LocationEvidence);
+        Assert.Equal(GeotagResolver.RulesVersion, asset.GeotagRulesVersion);
     }
 
     [Fact]
@@ -59,16 +91,84 @@ public class GeotagSelectionTests
     }
 
     [Fact]
-    public async Task NoCoordinates_FallsBackToLocationHistory()
+    public async Task NoCoordinates_FallsBackToLocationHistory_LabelledByReverseGeocoding()
     {
         var asset = Asset();
-        var hit = new LocationHistoryHit { Latitude = 56.05, Longitude = 14.15, Label = "Home" };
-        await Service(historyHit: hit).ProcessAsync(asset, "sub-1", CancellationToken.None);
+        await Service(reverseLabel: "Bergshamra", historyHit: Fix(56.05, 14.15)).ProcessAsync(asset, "sub-1", CancellationToken.None);
 
         Assert.Equal(GeotagSource.LocationHistory, asset.GeotagSource);
         Assert.Equal(56.05, asset.Latitude);
         Assert.Equal(14.15, asset.Longitude);
-        Assert.Equal("Home", asset.PlaceLabel);
+        Assert.Equal("Bergshamra", asset.PlaceLabel);
+    }
+
+    [Fact]
+    public async Task HistoryVisit_WithoutANearbyFix_RestsOnItsRadiusAndLongestGap()
+    {
+        var asset = Asset();
+        await Service(historyHit: Visit(59.38, 18.02, radiusM: 40, maxGapS: 7200)).ProcessAsync(asset, "sub-1", CancellationToken.None);
+
+        Assert.Equal((100.0, 7200.0), (asset.LocationEvidence!.UncertaintyM!.Value, asset.LocationEvidence.OffsetS!.Value));
+        Assert.Equal(LocationCertainty.Approximate, asset.LocationCertainty);
+    }
+
+    [Fact]
+    public async Task HistoryVisit_WithAFixFiveMinutesAway_RestsOnThatFix()
+    {
+        var asset = Asset();
+        await Service(historyHit: Visit(59.38, 18.02, radiusM: 40, maxGapS: 7200, fixAt: TakenAt.AddMinutes(5)))
+            .ProcessAsync(asset, "sub-1", CancellationToken.None);
+
+        Assert.Equal((100.0, 300.0), (asset.LocationEvidence!.UncertaintyM!.Value, asset.LocationEvidence.OffsetS!.Value));
+        Assert.Equal(LocationCertainty.Likely, asset.LocationCertainty);
+    }
+
+    [Fact]
+    public async Task HistoryFix_RestsOnItsTimeOffset()
+    {
+        var asset = Asset();
+        await Service(historyHit: Fix(59.38, 18.02, TakenAt.AddMinutes(-5))).ProcessAsync(asset, "sub-1", CancellationToken.None);
+
+        Assert.Equal((100.0, 300.0), (asset.LocationEvidence!.UncertaintyM!.Value, asset.LocationEvidence.OffsetS!.Value));
+        Assert.Equal(LocationCertainty.Likely, asset.LocationCertainty);
+    }
+
+    [Fact]
+    public async Task History_BeatsNearbyPhotos()
+    {
+        var asset = Asset();
+        await Service(historyHit: Fix(56.05, 14.15), before: Neighbor(TimeSpan.FromMinutes(-10), 59.33, 18.07))
+            .ProcessAsync(asset, "sub-1", CancellationToken.None);
+
+        Assert.Equal((GeotagSource.LocationHistory, 56.05), (asset.GeotagSource, asset.Latitude!.Value));
+    }
+
+    [Fact]
+    public async Task NearbyPhotos_FillAHistoryMiss_WithTheNeighboursLabel()
+    {
+        var asset = Asset();
+        await Service(reverseLabel: "Wrong", before: Neighbor(TimeSpan.FromMinutes(-20), 59.437, 24.745, "Tallinn"))
+            .ProcessAsync(asset, "sub-1", CancellationToken.None);
+
+        Assert.Equal(GeotagSource.NearbyPhotos, asset.GeotagSource);
+        Assert.Equal((59.437, 24.745), (asset.Latitude!.Value, asset.Longitude!.Value));
+        Assert.Equal("Tallinn", asset.PlaceLabel);
+        Assert.Equal(1200, asset.LocationEvidence!.OffsetS);
+        Assert.Null(asset.LocationEvidence.UncertaintyM);
+        Assert.Equal(LocationCertainty.Likely, asset.LocationCertainty);
+    }
+
+    [Fact]
+    public async Task NearbyPhotos_Bracketed_RecordTheirSpread()
+    {
+        var asset = Asset();
+        await Service(before: Neighbor(TimeSpan.FromHours(-1), 59.33, 18.07), after: Neighbor(TimeSpan.FromHours(3), 59.34, 18.07))
+            .ProcessAsync(asset, "sub-1", CancellationToken.None);
+
+        Assert.Equal((GeotagSource.NearbyPhotos, 59.33), (asset.GeotagSource, asset.Latitude!.Value));
+        Assert.Equal(3600, asset.LocationEvidence!.OffsetS);
+        Assert.InRange(asset.LocationEvidence.UncertaintyM!.Value, 1100, 1125);
+        Assert.Equal(LocationCertainty.Approximate, asset.LocationCertainty);
     }
 
     [Fact]
@@ -80,6 +180,7 @@ public class GeotagSelectionTests
         Assert.Equal(GeotagSource.None, asset.GeotagSource);
         Assert.Null(asset.Latitude);
         Assert.Null(asset.PlaceLabel);
+        Assert.Null(asset.LocationCertainty);
     }
 
     [Fact]
@@ -113,10 +214,11 @@ public class GeotagSelectionTests
     {
         var asset = Asset();
         asset.PlaceHint = new PlaceHint { Source = PlaceHintSource.Folder, Latitude = 56.83, Longitude = 13.94, Label = "Skolgatan 18" };
-        await Service(historyHit: new LocationHistoryHit { Latitude = 1, Longitude = 1, Label = "Wrong" })
+        await Service(historyHit: Fix(1, 1))
             .ProcessAsync(asset, "sub-1", CancellationToken.None);
 
         Assert.Equal(GeotagSource.Folder, asset.GeotagSource);
+        Assert.Equal(LocationCertainty.Approximate, asset.LocationCertainty);
         Assert.Equal(56.83, asset.Latitude);
         Assert.Equal("Skolgatan 18", asset.PlaceLabel);
     }
@@ -126,7 +228,7 @@ public class GeotagSelectionTests
     {
         var asset = Asset();
         asset.PlaceHint = new PlaceHint { Source = PlaceHintSource.Folder, Label = "Hammarby Sjöstad" };
-        await Service(historyHit: new LocationHistoryHit { Latitude = 59.30, Longitude = 18.10, Label = "Home" })
+        await Service(reverseLabel: "Stockholm", historyHit: Fix(59.30, 18.10))
             .ProcessAsync(asset, "sub-1", CancellationToken.None);
 
         Assert.Equal(GeotagSource.LocationHistory, asset.GeotagSource);
@@ -137,7 +239,7 @@ public class GeotagSelectionTests
     public async Task ManualLocation_BeatsAStaleFileFix_AndKeepsItsLabel()
     {
         var asset = Asset();
-        ManualLocation.Set(asset, 59.02, 16.47, "Mormor", "Mormor", TakenAt);
+        ManualLocation.Set(asset, 59.02, 16.47, null, "Mormor", "Mormor", TakenAt);
         await Service(reverseLabel: "Skanör med Falsterbo", file: new MediaMetadata { Latitude = 55.390556, Longitude = 12.833056 })
             .ProcessAsync(asset, "sub-1", CancellationToken.None);
 
@@ -151,7 +253,7 @@ public class GeotagSelectionTests
     public async Task ManualLocation_WithoutALabel_IsReverseGeocoded()
     {
         var asset = Asset();
-        ManualLocation.Set(asset, 59.02, 16.47, null, null, TakenAt);
+        ManualLocation.Set(asset, 59.02, 16.47, null, null, null, TakenAt);
         await Service(reverseLabel: "Sköldinge").ProcessAsync(asset, "sub-1", CancellationToken.None);
 
         Assert.Equal(GeotagSource.Manual, asset.GeotagSource);
@@ -159,11 +261,22 @@ public class GeotagSelectionTests
     }
 
     [Fact]
+    public async Task ManualLocation_KeepsItsUncertainty_OnReprocess()
+    {
+        var asset = Asset();
+        ManualLocation.Set(asset, 59.43, 24.75, 5000, "Tallinn", "Tallinn", TakenAt);
+        await Service().ProcessAsync(asset, "sub-1", CancellationToken.None);
+
+        Assert.Equal((GeotagSource.Manual, 5000.0), (asset.GeotagSource, asset.LocationEvidence!.UncertaintyM!.Value));
+        Assert.Equal(LocationCertainty.Approximate, asset.LocationCertainty);
+    }
+
+    [Fact]
     public async Task ClearedOverride_OnALegacyPhoneAsset_FallsBackToItsOwnFix()
     {
         var asset = Asset(59.33, 18.07);
         asset.GeotagSource = GeotagSource.ExifGps;
-        ManualLocation.Set(asset, 59.02, 16.47, null, null, TakenAt);
+        ManualLocation.Set(asset, 59.02, 16.47, null, null, null, TakenAt);
         ManualLocation.Clear(asset);
         await Service(reverseLabel: "Stockholm").ProcessAsync(asset, "sub-1", CancellationToken.None);
 
@@ -177,11 +290,11 @@ public class GeotagSelectionTests
     {
         var asset = Asset();
         asset.GpsRejection = new GpsRejection { Latitude = 55.390556, Longitude = 12.833056, Reason = GpsRejectionReason.Repeat, At = TakenAt };
-        await Service(reverseLabel: "Skanör med Falsterbo", historyHit: new LocationHistoryHit { Latitude = 59.30, Longitude = 18.10, Label = "Home" }, file: new MediaMetadata { Latitude = 55.390556, Longitude = 12.833056 })
+        await Service(reverseLabel: "Stockholm", historyHit: Fix(59.30, 18.10), file: new MediaMetadata { Latitude = 55.390556, Longitude = 12.833056 })
             .ProcessAsync(asset, "sub-1", CancellationToken.None);
 
         Assert.Equal(GeotagSource.LocationHistory, asset.GeotagSource);
-        Assert.Equal((59.30, "Home"), (asset.Latitude!.Value, asset.PlaceLabel));
+        Assert.Equal((59.30, "Stockholm"), (asset.Latitude!.Value, asset.PlaceLabel));
     }
 
     [Fact]
@@ -240,6 +353,12 @@ public class GeotagSelectionTests
     {
         public Task<LocationHistoryHit?> PlaceAtAsync(string authentikSub, DateTimeOffset ts, CancellationToken ct = default) =>
             Task.FromResult(hit);
+    }
+
+    private sealed class FakeNearby(GpsNeighbor? before, GpsNeighbor? after) : INearbyPhotoLocator
+    {
+        public Task<(GpsNeighbor? Before, GpsNeighbor? After)> FindAsync(PhotoAsset asset, CancellationToken ct) =>
+            Task.FromResult((before, after));
     }
 
     private sealed class FakeObjectStore : IObjectStore

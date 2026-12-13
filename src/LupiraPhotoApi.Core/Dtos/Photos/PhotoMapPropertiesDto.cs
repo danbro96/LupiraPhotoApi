@@ -15,6 +15,8 @@ public sealed class PhotoMapPropertiesDto
 
     public string? PlaceLabel { get; set; }
 
+    public LocationCertainty? LocationCertainty { get; set; }
+
     /// <summary>The photo's, or a cell's newest photo's.</summary>
     public string? ThumbUrl { get; set; }
 

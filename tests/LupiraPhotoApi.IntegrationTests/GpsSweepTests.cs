@@ -54,7 +54,7 @@ public class GpsSweepTests(PhotoApiTestFactory factory) : IntegrationTest(factor
         Assert.Equal(1, applied.Rejected);
         Assert.Equal([spike], applied.RejectedIds);
         var rejected = await WaitForStatusAsync(api, spike, AssetStatus.Ready);
-        Assert.Equal(GeotagSource.None, rejected.GeotagSource);
+        Assert.Equal((GeotagSource.NearbyPhotos, 59.33), (rejected.GeotagSource, rejected.Latitude!.Value));
         Assert.Equal((FalsterboLat, FalsterboLon, GpsRejectionReason.Spike), (rejected.GpsRejection!.Latitude, rejected.GpsRejection.Longitude, rejected.GpsRejection.Reason));
         Assert.Equal(1, await FalsterboPinsAsync(api));
         var listed = await api.GetFromJsonAsync<PhotoListResponse>("/photos", Json);

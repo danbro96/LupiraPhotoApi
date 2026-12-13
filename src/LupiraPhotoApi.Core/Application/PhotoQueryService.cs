@@ -25,7 +25,7 @@ public sealed class PhotoQueryService(IQuerySession session, PhotoPresigner pres
 
     public async Task<OpResult<PhotoListResponse>> ListAsync(
         Guid principalId, DateTimeOffset? from, DateTimeOffset? to, Bbox? bbox,
-        AssetKind? kind, AssetStatus? status, bool? located, string? place, string? sourceAlbum, bool? trashed,
+        AssetKind? kind, AssetStatus? status, bool? located, LocationCertainty? certainty, string? place, string? sourceAlbum, bool? trashed,
         PhotoSort? sort, int? limit, string? cursor, CancellationToken ct)
     {
         var take = Math.Clamp(limit ?? DefaultLimit, 1, MaxLimit);
@@ -46,6 +46,7 @@ public sealed class PhotoQueryService(IQuerySession session, PhotoPresigner pres
         query = status is { } s ? query.Where(a => a.Status == s) : query.Where(a => a.Status != AssetStatus.Duplicate);
         if (located is { } geotagged)
             query = geotagged ? query.Where(a => a.Latitude != null) : query.Where(a => a.Latitude == null);
+        if (certainty is { } known) query = query.Where(a => a.LocationCertainty == known);
         if (!string.IsNullOrWhiteSpace(place))
             query = query.Where(a => a.PlaceLabel != null && a.PlaceLabel.Contains(place, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(sourceAlbum))
@@ -100,7 +101,7 @@ public sealed class PhotoQueryService(IQuerySession session, PhotoPresigner pres
         return OpResult<PhotoListResponse>.Ok(new PhotoListResponse { Items = items });
     }
 
-    /// <summary>Folder geotags count here, unlike density: browsing wants the place even when it is only assumed.</summary>
+    /// <summary>Approximate positions count here, unlike density: browsing wants the place even when it is only assumed.</summary>
     public async Task<OpResult<PhotoMapResponse>> MapAsync(
         Guid principalId, Bbox bbox, double? zoom, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct)
     {
@@ -164,6 +165,7 @@ public sealed class PhotoQueryService(IQuerySession session, PhotoPresigner pres
             Kind = asset.Kind,
             TakenAt = asset.TakenAt,
             PlaceLabel = asset.PlaceLabel,
+            LocationCertainty = asset.LocationCertainty,
             ThumbUrl = await presigner.ThumbUrlAsync(asset, ct),
         },
     };
@@ -188,6 +190,9 @@ public sealed class PhotoQueryService(IQuerySession session, PhotoPresigner pres
         Height = asset.Height,
         DurationSeconds = asset.DurationSeconds,
         GeotagSource = asset.GeotagSource,
+        LocationCertainty = asset.LocationCertainty,
+        LocationUncertaintyM = asset.LocationEvidence?.UncertaintyM,
+        LocationEvidenceOffsetS = asset.LocationEvidence?.OffsetS,
         ContentType = asset.ContentType,
         SizeBytes = asset.SizeBytes,
         LastError = asset.LastError,
